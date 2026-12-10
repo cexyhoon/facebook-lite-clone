@@ -55,6 +55,27 @@ jobs:
           python3 scripts/prepare_lite1.py
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
+      - name: Verify rebuilt manifest has no duplicate Facebook permission owner
+        run: |
+          ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = "verify-lite1/AndroidManifest.xml"
+          root = ET.parse(path).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          expected_package = "com.cexyhoon.facebooklite1"
+          if root.get("package") != expected_package:
+              raise SystemExit(f"Wrong package name: {root.get('package')}")
+          collisions = []
+          for node in root.iter("permission"):
+              name = node.get(android + "name", "")
+              if name == "com.facebook.permission.prod.FB_APP_COMMUNICATION" or name.startswith("com.facebook.permission."):
+                  collisions.append(name)
+          if collisions:
+              raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
+          print("Manifest verified: Lite1 package is unique; no Facebook permission declarations remain.")
+          PY
+
       - name: Align and sign APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
