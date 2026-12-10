@@ -1,0 +1,52 @@
+name: Build Lite1 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Android APK tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool apksigner zipalign
+
+      - name: Decode and customize Lite1
+        run: |
+          apktool d --no-src -f Lite.apk -o decoded
+          python3 scripts/prepare_lite1.py
+          apktool b decoded -o Lite1-unsigned.apk
+
+      - name: Align and sign APK
+        run: |
+          keytool -genkeypair -v \
+            -keystore lite1-release.keystore \
+            -alias lite1 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
+            -keypass "${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
+            -dname "CN=Lite1, OU=Android, O=Private Build, L=Unknown, ST=Unknown, C=US"
+          zipalign -p -f 4 Lite1-unsigned.apk Lite1-aligned.apk
+          apksigner sign \
+            --ks lite1-release.keystore \
+            --ks-key-alias lite1 \
+            --ks-pass pass:"${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
+            --key-pass pass:"${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
+            --out Lite1.apk Lite1-aligned.apk
+          apksigner verify --verbose Lite1.apk
+          aapt dump badging Lite1.apk | head -3
+
+      - name: Upload Lite1 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lite1-APK
+          path: Lite1.apk
+          if-no-files-found: error
+          retention-days: 14
