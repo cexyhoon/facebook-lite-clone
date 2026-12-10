@@ -37,12 +37,16 @@ for node in manifest.iter():
             permission_map[old_name] = new_name
             node.set(ANDROID + "name", new_name)
 
-# Rewrite manifest references to renamed declarations (component permission,
-# uses-permission, etc.) and app-owned authorities.
+# Rewrite permissions on Lite1-owned components, but preserve uses-permission
+# requests for permissions owned by the original Facebook Lite installation.
+# Lite1 may need the original signature permission to communicate with the
+# original app's exported providers (for example FB_APP_COMMUNICATION).
+uses_permission_tags = {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}
 for node in manifest.iter():
-    for attr, value in list(node.attrib.items()):
-        if value in permission_map:
-            node.set(attr, permission_map[value])
+    if node.tag not in uses_permission_tags:
+        for attr, value in list(node.attrib.items()):
+            if value in permission_map:
+                node.set(attr, permission_map[value])
 
     authorities = node.get(ANDROID + "authorities")
     if authorities:
@@ -63,6 +67,16 @@ for node in manifest.iter():
             remaining.append(name)
 if remaining:
     raise SystemExit("Duplicate Facebook permission declarations remain: " + ", ".join(remaining))
+
+# Keep the original cross-app communication permission request when it exists.
+required_cross_app_permission = "com.facebook.permission.prod.FB_APP_COMMUNICATION"
+requested_permissions = {
+    node.get(ANDROID + "name", "")
+    for node in manifest.iter()
+    if node.tag in uses_permission_tags
+}
+if required_cross_app_permission in requested_permissions:
+    print("Preserved original Facebook cross-app permission request.")
 
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
