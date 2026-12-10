@@ -67,10 +67,11 @@ jobs:
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
           collisions = []
-          for node in root.iter("permission"):
-              name = node.get(android + "name", "")
-              if name == "com.facebook.permission.prod.FB_APP_COMMUNICATION" or name.startswith("com.facebook.permission."):
-                  collisions.append(name)
+          for node in root.iter():
+              if node.tag in {"permission", "permission-tree", "permission-group"}:
+                  name = node.get(android + "name", "")
+                  if name == "com.facebook" or name.startswith("com.facebook."):
+                      collisions.append(name)
           if collisions:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
           print("Manifest verified: Lite1 package is unique; no Facebook permission declarations remain.")
