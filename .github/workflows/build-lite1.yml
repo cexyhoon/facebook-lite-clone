@@ -33,8 +33,8 @@ jobs:
           sdkmanager --install "build-tools;35.0.0"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" version
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -h >/dev/null
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
 
       - name: Validate signing secrets
         env:
