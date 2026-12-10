@@ -19,10 +19,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Android APK tools
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y apksigner zipalign aapt2 wget
+          sdkmanager --install "platform-tools" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" version
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -h >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.LITE1_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret LITE1_KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret LITE1_KEYSTORE_PASSWORD"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
+          keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
 
       - name: Decode and customize Lite1
         run: |
@@ -34,20 +57,15 @@ jobs:
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
       - name: Align and sign APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore lite1-release.keystore \
-            -alias lite1 \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
-            -keypass "${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
-            -dname "CN=Lite1, OU=Android, O=Private Build, L=Unknown, ST=Unknown, C=US"
           zipalign -p -f 4 Lite1-unsigned.apk Lite1-aligned.apk
           apksigner sign \
             --ks lite1-release.keystore \
             --ks-key-alias lite1 \
-            --ks-pass pass:"${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
-            --key-pass pass:"${{ secrets.LITE1_KEYSTORE_PASSWORD || 'Lite1TempPass-2026' }}" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
             --out Lite1.apk Lite1-aligned.apk
           apksigner verify --verbose Lite1.apk
           aapt dump badging Lite1.apk | head -3
