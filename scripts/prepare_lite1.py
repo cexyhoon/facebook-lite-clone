@@ -5,13 +5,16 @@ import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
-NEW = "com.facebook.lite.clone1"
+NEW = "com.cexyhoon.facebooklite1"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
 tree = ET.parse(manifest_path)
 manifest = tree.getroot()
 manifest.set("package", NEW)
+# Keep the clone out of the original app's shared Android UID.
+manifest.attrib.pop(ANDROID + "sharedUserId", None)
+manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
 permission_map = {}
 for tag in ("permission", "permission-tree", "permission-group"):
