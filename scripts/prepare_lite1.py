@@ -16,16 +16,26 @@ manifest.set("package", NEW)
 manifest.attrib.pop(ANDROID + "sharedUserId", None)
 manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
+# Give every app-defined Facebook Lite permission a clone-specific name.
+# In particular, com.facebook.permission.* is not covered by the package
+# prefix rewrite and otherwise collides with permissions owned by Facebook Lite.
 permission_map = {}
-for tag in ("permission", "permission-tree", "permission-group"):
+permission_tags = ("permission", "permission-tree", "permission-group")
+for tag in permission_tags:
     for node in manifest.iter(tag):
         name = node.get(ANDROID + "name", "")
         if name == OLD or name.startswith(OLD + "."):
-            updated = NEW + name[len(OLD):]
-            permission_map[name] = updated
-            node.set(ANDROID + "name", updated)
+            permission_map[name] = NEW + name[len(OLD):]
+        elif name == "com.facebook.permission" or name.startswith("com.facebook.permission."):
+            permission_map[name] = NEW + ".permission" + name[len("com.facebook.permission"):]
 
+# Rewrite declarations and every manifest attribute that refers to one of
+# those declared permissions (uses-permission, component permission, etc.).
 for node in manifest.iter():
+    for attr, value in list(node.attrib.items()):
+        if value in permission_map:
+            node.set(attr, permission_map[value])
+
     authorities = node.get(ANDROID + "authorities")
     if authorities:
         parts = []
@@ -36,11 +46,12 @@ for node in manifest.iter():
             parts.append(authority)
         node.set(ANDROID + "authorities", ";".join(parts))
 
+# Also rewrite any remaining package-prefixed app permissions.
 for tag in ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"):
     for node in manifest.iter(tag):
         name = node.get(ANDROID + "name", "")
-        if name in permission_map:
-            node.set(ANDROID + "name", permission_map[name])
+        if name == OLD or name.startswith(OLD + "."):
+            node.set(ANDROID + "name", NEW + name[len(OLD):])
 
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
@@ -62,3 +73,5 @@ if not found:
     raise SystemExit("Could not find string resource app_short_name; refusing to build with an unchanged label.")
 
 print(f"Prepared clone: {NEW} (label Lite1)")
+for original, replacement in sorted(permission_map.items()):
+    print(f"Reassigned permission: {original} -> {replacement}")
