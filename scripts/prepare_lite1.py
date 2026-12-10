@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 import glob
 import os
-import sys
 import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
 NEW = "com.cexyhoon.facebooklite1"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-FB_COMMUNICATION = "com.facebook.permission.prod.FB_APP_COMMUNICATION"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
 tree = ET.parse(manifest_path)
@@ -20,8 +18,11 @@ manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 def clone_permission(name):
     if name == OLD or name.startswith(OLD + "."):
         return NEW + name[len(OLD):]
-    if name == "com.facebook.permission" or name.startswith("com.facebook.permission."):
-        return NEW + ".permission" + name[len("com.facebook.permission"):]
+    # Facebook Lite declares permissions in multiple namespaces, including
+    # com.facebook.permission.* and com.facebook.receiver.permission.*.
+    # Reassign every Facebook-owned permission namespace to this clone.
+    if name == "com.facebook" or name.startswith("com.facebook."):
+        return NEW + name[len("com.facebook"):]
     return name
 
 # Rewrite every declared custom permission first. Android rejects installation
@@ -53,12 +54,13 @@ for node in manifest.iter():
             rewritten.append(authority)
         node.set(ANDROID + "authorities", ";".join(rewritten))
 
-# Ensure no app-defined permission is still owned under Facebook's namespace.
+# Fail the build if any declared permission is still in Facebook's namespace.
 remaining = []
-for node in manifest.iter("permission"):
-    name = node.get(ANDROID + "name", "")
-    if name == FB_COMMUNICATION or name.startswith("com.facebook.permission."):
-        remaining.append(name)
+for node in manifest.iter():
+    if node.tag in permission_tags:
+        name = node.get(ANDROID + "name", "")
+        if name == "com.facebook" or name.startswith("com.facebook."):
+            remaining.append(name)
 if remaining:
     raise SystemExit("Duplicate Facebook permission declarations remain: " + ", ".join(remaining))
 
