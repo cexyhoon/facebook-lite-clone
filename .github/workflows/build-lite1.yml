@@ -22,13 +22,16 @@ jobs:
       - name: Install Android APK tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y apktool apksigner zipalign aapt
+          sudo apt-get install -y apksigner zipalign aapt2 wget
 
       - name: Decode and customize Lite1
         run: |
-          apktool d --no-src -f Lite.apk -o decoded
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          ./apktool d --no-src -f Lite.apk -o decoded
           python3 scripts/prepare_lite1.py
-          apktool b decoded -o Lite1-unsigned.apk
+          ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
       - name: Align and sign APK
         run: |
