@@ -1,36 +1,43 @@
 #!/usr/bin/env python3
 import glob
 import os
+import sys
 import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
 NEW = "com.cexyhoon.facebooklite1"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+FB_COMMUNICATION = "com.facebook.permission.prod.FB_APP_COMMUNICATION"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
 tree = ET.parse(manifest_path)
 manifest = tree.getroot()
 manifest.set("package", NEW)
-# Keep the clone out of the original app's shared Android UID.
 manifest.attrib.pop(ANDROID + "sharedUserId", None)
 manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
-# Give every app-defined Facebook Lite permission a clone-specific name.
-# In particular, com.facebook.permission.* is not covered by the package
-# prefix rewrite and otherwise collides with permissions owned by Facebook Lite.
-permission_map = {}
-permission_tags = ("permission", "permission-tree", "permission-group")
-for tag in permission_tags:
-    for node in manifest.iter(tag):
-        name = node.get(ANDROID + "name", "")
-        if name == OLD or name.startswith(OLD + "."):
-            permission_map[name] = NEW + name[len(OLD):]
-        elif name == "com.facebook.permission" or name.startswith("com.facebook.permission."):
-            permission_map[name] = NEW + ".permission" + name[len("com.facebook.permission"):]
+def clone_permission(name):
+    if name == OLD or name.startswith(OLD + "."):
+        return NEW + name[len(OLD):]
+    if name == "com.facebook.permission" or name.startswith("com.facebook.permission."):
+        return NEW + ".permission" + name[len("com.facebook.permission"):]
+    return name
 
-# Rewrite declarations and every manifest attribute that refers to one of
-# those declared permissions (uses-permission, component permission, etc.).
+# Rewrite every declared custom permission first. Android rejects installation
+# when two packages declare the same permission name, even if package IDs differ.
+permission_tags = {"permission", "permission-tree", "permission-group"}
+permission_map = {}
+for node in manifest.iter():
+    if node.tag in permission_tags:
+        old_name = node.get(ANDROID + "name", "")
+        new_name = clone_permission(old_name)
+        if new_name != old_name:
+            permission_map[old_name] = new_name
+            node.set(ANDROID + "name", new_name)
+
+# Rewrite manifest references to renamed declarations (component permission,
+# uses-permission, etc.) and app-owned authorities.
 for node in manifest.iter():
     for attr, value in list(node.attrib.items()):
         if value in permission_map:
@@ -38,20 +45,22 @@ for node in manifest.iter():
 
     authorities = node.get(ANDROID + "authorities")
     if authorities:
-        parts = []
+        rewritten = []
         for authority in authorities.split(";"):
             authority = authority.strip()
             if authority == OLD or authority.startswith(OLD + "."):
                 authority = NEW + authority[len(OLD):]
-            parts.append(authority)
-        node.set(ANDROID + "authorities", ";".join(parts))
+            rewritten.append(authority)
+        node.set(ANDROID + "authorities", ";".join(rewritten))
 
-# Also rewrite any remaining package-prefixed app permissions.
-for tag in ("uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"):
-    for node in manifest.iter(tag):
-        name = node.get(ANDROID + "name", "")
-        if name == OLD or name.startswith(OLD + "."):
-            node.set(ANDROID + "name", NEW + name[len(OLD):])
+# Ensure no app-defined permission is still owned under Facebook's namespace.
+remaining = []
+for node in manifest.iter("permission"):
+    name = node.get(ANDROID + "name", "")
+    if name == FB_COMMUNICATION or name.startswith("com.facebook.permission."):
+        remaining.append(name)
+if remaining:
+    raise SystemExit("Duplicate Facebook permission declarations remain: " + ", ".join(remaining))
 
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
