@@ -96,7 +96,7 @@ for anchor, addition in provider_catches:
     if addition not in worker:
         if anchor not in worker:
             raise SystemExit(f"Cannot safely patch provider exception range: {anchor}")
-        worker = worker.replace(anchor, anchor + "\\n    " + addition, 1)
+        worker = worker.replace(anchor, anchor + "\n    " + addition, 1)
 with open(worker_path, "w", encoding="utf-8") as handle:
     handle.write(worker)
 print("Patched MuteStatusUpdate to tolerate SecurityException from cross-app providers.")
