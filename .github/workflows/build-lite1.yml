@@ -2,10 +2,16 @@ name: Build Lite1 APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Lite-arm64-unpacked.zip'
+      - 'scripts/prepare_lite1.py'
+      - '.github/workflows/build-lite1.yml'
   push:
     branches: [main]
     paths:
-      - 'Lite.apk'
+      - 'Lite-arm64-unpacked.zip'
       - 'scripts/prepare_lite1.py'
       - '.github/workflows/build-lite1.yml'
 
@@ -46,20 +52,33 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
           keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
 
-      - name: Decode and customize Lite1
+      - name: Extract and validate ARM64 source APK
+        run: |
+          unzip -t Lite-arm64-unpacked.zip
+          unzip -Z1 Lite-arm64-unpacked.zip | grep -Fx 'Lite-arm64-unpacked.apk'
+          unzip -p Lite-arm64-unpacked.zip Lite-arm64-unpacked.apk > Lite-source.apk
+          test -s Lite-source.apk
+          unzip -l Lite-source.apk | grep -E 'classes2\\.dex'
+          unzip -l Lite-source.apk | grep -E 'classes3\\.dex'
+          unzip -l Lite-source.apk | grep -F 'lib/arm64-v8a/libsuperpack-jni.so'
+
+      - name: Decode, patch and customize Lite1
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
-          printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
+          printf '#!/bin/sh\\nexec java -jar "$PWD/apktool.jar" "$@"\\n' > apktool
           chmod +x apktool
-          ./apktool d --no-src -f Lite.apk -o decoded
+          ./apktool d -f Lite-source.apk -o decoded
           python3 scripts/prepare_lite1.py
+          grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
+          grep -q '.catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2' decoded/smali_classes2/X/41V.smali
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
-      - name: Verify rebuilt manifest has no duplicate Facebook permission owner
+      - name: Verify rebuilt manifest, DEX and ARM64 library
         run: |
           ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+          import zipfile
           path = "verify-lite1/AndroidManifest.xml"
           root = ET.parse(path).getroot()
           android = "{http://schemas.android.com/apk/res/android}"
@@ -74,7 +93,12 @@ jobs:
                       collisions.append(name)
           if collisions:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
-          print("Manifest verified: Lite1 package is unique; no Facebook permission declarations remain.")
+          with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
+              names = set(apk.namelist())
+              for item in ("classes.dex", "classes2.dex", "classes3.dex", "lib/arm64-v8a/libsuperpack-jni.so"):
+                  if item not in names:
+                      raise SystemExit(f"Missing expected ARM64 source component: {item}")
+          print("Verified Lite1 package, permission ownership, 3 DEX files and ARM64 native library.")
           PY
 
       - name: Align and sign APK
@@ -82,11 +106,11 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
           zipalign -p -f 4 Lite1-unsigned.apk Lite1-aligned.apk
-          apksigner sign \
-            --ks lite1-release.keystore \
-            --ks-key-alias lite1 \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEYSTORE_PASSWORD \
+          apksigner sign \\
+            --ks lite1-release.keystore \\
+            --ks-key-alias lite1 \\
+            --ks-pass env:KEYSTORE_PASSWORD \\
+            --key-pass env:KEYSTORE_PASSWORD \\
             --out Lite1.apk Lite1-aligned.apk
           apksigner verify --verbose Lite1.apk
           aapt dump badging Lite1.apk | head -3
@@ -94,7 +118,7 @@ jobs:
       - name: Upload Lite1 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lite1-APK
+          name: Lite1-APK-ARM64
           path: Lite1.apk
           if-no-files-found: error
           retention-days: 14
