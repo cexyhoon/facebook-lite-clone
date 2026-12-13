@@ -91,30 +91,46 @@ jobs:
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           ./apktool d -f Lite-source.apk -o decoded
-          # The unpacked source uses root-relative DEX files, while the split-shell
-          # loader in the rebuilt package expects these exact asset paths.
+          # The split-shell loader opens secondary DEX files from this exact
+          # asset directory. The ARM64 source APK stores the same DEX files at
+          # its root, so stage byte-identical copies before rebuilding.
           python3 - <<'PY'
           import hashlib
           import os
           import zipfile
 
           source = "Lite-source.apk"
-          root_dexes = ("classes2.dex", "classes3.dex")
-          asset_dir = "assets/secondary-program-dex-jars"
+          decoded = "decoded"
+          asset_dir = os.path.join(decoded, "assets", "secondary-program-dex-jars")
+          dex_names = ("classes2.dex", "classes3.dex")
+          os.makedirs(asset_dir, exist_ok=True)
+
           with zipfile.ZipFile(source) as apk:
               names = set(apk.namelist())
-              for dex in root_dexes:
+              for dex in dex_names:
                   if dex not in names:
                       raise SystemExit(f"Missing root-relative source DEX: {dex}")
                   data = apk.read(dex)
-                  print(
-                      f"Inspect {dex}: size={len(data)} "
-                      f"prefix_hex={data[:32].hex()} "
-                      f"prefix_repr={data[:32]!r} "
-                      f"sha1={hashlib.sha1(data).hexdigest()}"
-                  )
-              print("Source DEX raw inspection complete; no DEX files copied.")
-              raise SystemExit("Diagnostic-only run: inspect the raw DEX bytes before attempting a rebuild.")
+                  if not data.startswith(b"dex\\n"):
+                      raise SystemExit(f"Invalid DEX header: {dex}")
+                  target = os.path.join(asset_dir, dex)
+                  with open(target, "wb") as handle:
+                      handle.write(data)
+                  with open(target, "rb") as handle:
+                      copied = handle.read()
+                  if copied != data:
+                      raise SystemExit(f"DEX asset copy mismatch: {dex}")
+                  print(f"Staged {target}: {len(data)} bytes, sha1={hashlib.sha1(data).hexdigest()}")
+
+          metadata = os.path.join(asset_dir, "metadata.txt")
+          if not os.path.isfile(metadata):
+              raise SystemExit(f"Missing split-shell metadata: {metadata}")
+          with open(metadata, encoding="utf-8") as handle:
+              metadata_text = handle.read()
+          for dex in dex_names:
+              if dex not in metadata_text:
+                  raise SystemExit(f"Split-shell metadata does not reference {dex}")
+          print("Both secondary DEX assets staged and metadata references verified.")
           PY
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
