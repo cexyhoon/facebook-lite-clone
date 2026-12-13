@@ -107,7 +107,7 @@ jobs:
                   if dex not in names:
                       raise SystemExit(f"Missing root-relative source DEX: {dex}")
                   data = apk.read(dex)
-                  if not data.startswith(b"dex\\n"):
+                  if not data.startswith(b"dex\n"):
                       raise SystemExit(f"Invalid DEX header: {dex}")
                   target = os.path.join("decoded", asset_dir, dex)
                   os.makedirs(os.path.dirname(target), exist_ok=True)
