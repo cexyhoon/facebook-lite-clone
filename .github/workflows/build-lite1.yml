@@ -76,6 +76,13 @@ jobs:
                   matches = [n for n in names if "secondary-program-dex" in n.lower() or (n.startswith("assets/") and n.lower().endswith(".dex"))]
                   print(f"{path}: {len(names)} entries; split-shell candidates={matches}")
                   print(f"{path}: root dex={[n for n in names if n.endswith('.dex') and '/' not in n]}")
+                  for item in ("assets/secondary-program-dex-jars/dex_manifest.txt", "assets/secondary-program-dex-jars/metadata.txt"):
+                      if item in names:
+                          print(f"--- {path}:{item} ---")
+                          try:
+                              print(apk.read(item).decode("utf-8", errors="replace")[:12000])
+                          except Exception as exc:
+                              print(f"Could not decode metadata: {exc}")
           PY
 
       - name: Decode, patch and customize Lite1
