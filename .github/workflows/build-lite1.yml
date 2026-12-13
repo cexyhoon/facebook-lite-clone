@@ -114,6 +114,7 @@ jobs:
                       f"sha1={hashlib.sha1(data).hexdigest()}"
                   )
               print("Source DEX raw inspection complete; no DEX files copied.")
+              raise SystemExit("Diagnostic-only run: inspect the raw DEX bytes before attempting a rebuild.")
           PY
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
