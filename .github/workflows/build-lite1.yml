@@ -1,4 +1,4 @@
-name: Build Lite9 APK
+name: Build Lite 9 APK
 
 on:
   workflow_dispatch:
@@ -146,7 +146,7 @@ jobs:
           path = "verify-lite1/AndroidManifest.xml"
           root = ET.parse(path).getroot()
           android = "{http://schemas.android.com/apk/res/android}"
-          expected_package = "com.cexyhoon.facebooklite1"
+          expected_package = "com.cexyhoon.facebooklite9"
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
           collisions = []
