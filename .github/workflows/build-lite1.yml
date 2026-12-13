@@ -107,13 +107,13 @@ jobs:
                   if dex not in names:
                       raise SystemExit(f"Missing root-relative source DEX: {dex}")
                   data = apk.read(dex)
-                  if not data.startswith(b"dex\n"):
-                      raise SystemExit(f"Invalid DEX header: {dex}")
-                  target = os.path.join("decoded", asset_dir, dex)
-                  os.makedirs(os.path.dirname(target), exist_ok=True)
-                  with open(target, "wb") as output:
-                      output.write(data)
-                  print(f"Mapped {dex} -> {target} ({len(data)} bytes, sha1={hashlib.sha1(data).hexdigest()})")
+                  print(
+                      f"Inspect {dex}: size={len(data)} "
+                      f"prefix_hex={data[:32].hex()} "
+                      f"prefix_repr={data[:32]!r} "
+                      f"sha1={hashlib.sha1(data).hexdigest()}"
+                  )
+              print("Source DEX raw inspection complete; no DEX files copied.")
           PY
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
