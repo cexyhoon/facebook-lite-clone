@@ -91,28 +91,29 @@ jobs:
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           ./apktool d -f Lite-source.apk -o decoded
-          # Facebook Lite's split-shell loader reads the secondary DEX from
-          # this exact APK asset path; keep it even when Apktool omits it.
+          # The unpacked source uses root-relative DEX files, while the split-shell
+          # loader in the rebuilt package expects these exact asset paths.
           python3 - <<'PY'
+          import hashlib
           import os
           import zipfile
+
           source = "Lite-source.apk"
-          asset = "assets/secondary-program-dex-jars/classes2.dex"
+          root_dexes = ("classes2.dex", "classes3.dex")
+          asset_dir = "assets/secondary-program-dex-jars"
           with zipfile.ZipFile(source) as apk:
               names = set(apk.namelist())
-              if asset not in names:
-                  raise SystemExit(
-                      f"Source APK is missing required split-shell asset: {asset}. "
-                      "Refusing to substitute the root classes2.dex."
-                  )
-              data = apk.read(asset)
-          target = os.path.join("decoded", asset)
-          os.makedirs(os.path.dirname(target), exist_ok=True)
-          with open(target, "wb") as output:
-              output.write(data)
-          if not data:
-              raise SystemExit(f"Required split-shell asset is empty: {asset}")
-          print(f"Restored {asset} ({len(data)} bytes) from the original APK.")
+              for dex in root_dexes:
+                  if dex not in names:
+                      raise SystemExit(f"Missing root-relative source DEX: {dex}")
+                  data = apk.read(dex)
+                  if not data.startswith(b"dex\\n"):
+                      raise SystemExit(f"Invalid DEX header: {dex}")
+                  target = os.path.join("decoded", asset_dir, dex)
+                  os.makedirs(os.path.dirname(target), exist_ok=True)
+                  with open(target, "wb") as output:
+                      output.write(data)
+                  print(f"Mapped {dex} -> {target} ({len(data)} bytes, sha1={hashlib.sha1(data).hexdigest()})")
           PY
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
