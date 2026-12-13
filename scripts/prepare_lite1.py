@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
-NEW = "com.cexyhoon.facebooklite1"
+NEW = "com.cexyhoon.facebooklite9"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
@@ -37,9 +37,9 @@ for node in manifest.iter():
             permission_map[old_name] = new_name
             node.set(ANDROID + "name", new_name)
 
-# Rewrite permissions on Lite1-owned components, but preserve uses-permission
+# Rewrite permissions on Lite 9-owned components, but preserve uses-permission
 # requests for permissions owned by the original Facebook Lite installation.
-# Lite1 may need the original signature permission to communicate with the
+# Lite 9 may need the original signature permission to communicate with the
 # original app's exported providers (for example FB_APP_COMMUNICATION).
 uses_permission_tags = {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}
 for node in manifest.iter():
@@ -112,7 +112,7 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
     changed = False
     for node in res_tree.getroot().iter("string"):
         if node.get("name") == "app_short_name":
-            node.text = "Lite1"
+            node.text = "Lite 9"
             changed = found = True
     if changed:
         res_tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -120,6 +120,6 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
 if not found:
     raise SystemExit("Could not find string resource app_short_name; refusing to build with an unchanged label.")
 
-print(f"Prepared clone: {NEW} (label Lite1)")
+print(f"Prepared clone: {NEW} (label Lite 9)")
 for original, replacement in sorted(permission_map.items()):
     print(f"Reassigned permission: {original} -> {replacement}")
