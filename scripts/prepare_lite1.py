@@ -78,6 +78,29 @@ requested_permissions = {
 if required_cross_app_permission in requested_permissions:
     print("Preserved original Facebook cross-app permission request.")
 
+# Patch the cross-app provider worker: clones cannot access the original app's
+# signature-protected providers. Treat SecurityException like the existing
+# provider/database failures so this background worker does not crash the app.
+worker_path = os.path.join(ROOT, "smali_classes2", "X", "41V.smali")
+if not os.path.isfile(worker_path):
+    raise SystemExit(f"Expected ARM64 secondary-DEX worker not found: {worker_path}")
+with open(worker_path, encoding="utf-8") as handle:
+    worker = handle.read()
+provider_catches = [
+    (".catch Ljava/lang/IllegalArgumentException; {:try_start_1 .. :try_end_1} :catch_1",
+     ".catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1"),
+    (".catch Ljava/lang/IllegalArgumentException; {:try_start_2 .. :try_end_2} :catch_2",
+     ".catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2"),
+]
+for anchor, addition in provider_catches:
+    if addition not in worker:
+        if anchor not in worker:
+            raise SystemExit(f"Cannot safely patch provider exception range: {anchor}")
+        worker = worker.replace(anchor, anchor + "\n    " + addition, 1)
+with open(worker_path, "w", encoding="utf-8") as handle:
+    handle.write(worker)
+print("Patched MuteStatusUpdate to tolerate SecurityException from cross-app providers.")
+
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
 found = False
