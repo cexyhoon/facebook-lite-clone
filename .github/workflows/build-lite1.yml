@@ -159,10 +159,33 @@ jobs:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
           with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
               names = set(apk.namelist())
-              for item in ("classes.dex", "classes2.dex", "classes3.dex", "lib/arm64-v8a/libsuperpack-jni.so"):
+              for item in (
+                  "classes.dex",
+                  "classes2.dex",
+                  "classes3.dex",
+                  "assets/secondary-program-dex-jars/classes2.dex",
+                  "assets/secondary-program-dex-jars/classes3.dex",
+                  "assets/secondary-program-dex-jars/metadata.txt",
+                  "lib/arm64-v8a/libsuperpack-jni.so",
+              ):
                   if item not in names:
-                      raise SystemExit(f"Missing expected ARM64 source component: {item}")
-          print("Verified Lite1 package, permission ownership, 3 DEX files and ARM64 native library.")
+                      raise SystemExit(f"Missing expected ARM64/split-shell component: {item}")
+
+              import hashlib
+              metadata = apk.read("assets/secondary-program-dex-jars/metadata.txt").decode("utf-8")
+              expected = {}
+              for line in metadata.splitlines():
+                  fields = line.split()
+                  if len(fields) >= 3 and fields[0] in {"classes2.dex", "classes3.dex"}:
+                      expected[fields[0]] = fields[1]
+              for dex in ("classes2.dex", "classes3.dex"):
+                  if dex not in expected:
+                      raise SystemExit(f"Missing {dex} entry in split-shell metadata")
+                  data = apk.read(f"assets/secondary-program-dex-jars/{dex}")
+                  actual = hashlib.sha1(data).hexdigest()
+                  if actual != expected[dex]:
+                      raise SystemExit(f"SHA-1 mismatch for split-shell asset {dex}: {actual} != {expected[dex]}")
+          print("Verified Lite1 package, permission ownership, root DEX, split-shell DEX assets, metadata hashes and ARM64 native library.")
           PY
 
       - name: Align and sign APK
