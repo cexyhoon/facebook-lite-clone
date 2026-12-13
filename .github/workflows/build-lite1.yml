@@ -62,6 +62,22 @@ jobs:
           unzip -l Lite-source.apk | grep -E 'classes3\.dex'
           unzip -l Lite-source.apk | grep -F 'lib/arm64-v8a/libsuperpack-jni.so'
 
+      - name: Inspect available split-shell DEX assets
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+          for path in ("Lite.apk", "Lite-source.apk"):
+              if not os.path.isfile(path):
+                  print(f"{path}: not present")
+                  continue
+              with zipfile.ZipFile(path) as apk:
+                  names = apk.namelist()
+                  matches = [n for n in names if "secondary-program-dex" in n.lower() or (n.startswith("assets/") and n.lower().endswith(".dex"))]
+                  print(f"{path}: {len(names)} entries; split-shell candidates={matches}")
+                  print(f"{path}: root dex={[n for n in names if n.endswith('.dex') and '/' not in n]}")
+          PY
+
       - name: Decode, patch and customize Lite1
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
