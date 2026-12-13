@@ -1,4 +1,4 @@
-name: Build Lite1 APK
+name: Build Lite9 APK
 
 on:
   workflow_dispatch:
@@ -85,7 +85,7 @@ jobs:
                               print(f"Could not decode metadata: {exc}")
           PY
 
-      - name: Decode, patch and customize Lite1
+      - name: Decode, patch and customize Lite9
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
@@ -135,11 +135,11 @@ jobs:
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2' decoded/smali_classes2/X/41V.smali
-          ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
+          ./apktool b --use-aapt2 decoded -o Lite9-unsigned.apk
 
       - name: Verify rebuilt manifest, DEX and ARM64 library
         run: |
-          ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
+          ./apktool d --no-src -f Lite9-unsigned.apk -o verify-lite1
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           import zipfile
@@ -157,7 +157,7 @@ jobs:
                       collisions.append(name)
           if collisions:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
-          with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
+          with zipfile.ZipFile("Lite9-unsigned.apk") as apk:
               names = set(apk.namelist())
               for item in (
                   "classes.dex",
@@ -185,27 +185,27 @@ jobs:
                   actual = hashlib.sha1(data).hexdigest()
                   if actual != expected[dex]:
                       raise SystemExit(f"SHA-1 mismatch for split-shell asset {dex}: {actual} != {expected[dex]}")
-          print("Verified Lite1 package, permission ownership, root DEX, split-shell DEX assets, metadata hashes and ARM64 native library.")
+          print("Verified Lite9 package, permission ownership, root DEX, split-shell DEX assets, metadata hashes and ARM64 native library.")
           PY
 
       - name: Align and sign APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
-          zipalign -p -f 4 Lite1-unsigned.apk Lite1-aligned.apk
+          zipalign -p -f 4 Lite9-unsigned.apk Lite9-aligned.apk
           apksigner sign \
             --ks lite1-release.keystore \
             --ks-key-alias lite1 \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
-            --out Lite1.apk Lite1-aligned.apk
-          apksigner verify --verbose Lite1.apk
-          aapt dump badging Lite1.apk | head -3
+            --out Lite9.apk Lite9-aligned.apk
+          apksigner verify --verbose Lite9.apk
+          aapt dump badging Lite9.apk | head -3
 
-      - name: Upload Lite1 APK artifact
+      - name: Upload Lite9 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lite1-APK-ARM64
-          path: Lite1.apk
+          name: Lite9-APK-ARM64
+          path: Lite9.apk
           if-no-files-found: error
           retention-days: 14
