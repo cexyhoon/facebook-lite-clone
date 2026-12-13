@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
-NEW = "com.cexyhoon.facebooklite1"
+NEW = "com.cexyhoon.facebooklite9"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
@@ -37,9 +37,9 @@ for node in manifest.iter():
             permission_map[old_name] = new_name
             node.set(ANDROID + "name", new_name)
 
-# Rewrite permissions on Lite1-owned components, but preserve uses-permission
+# Rewrite permissions on Lite 9-owned components, but preserve uses-permission
 # requests for permissions owned by the original Facebook Lite installation.
-# Lite1 may need the original signature permission to communicate with the
+# Lite 9 may need the original signature permission to communicate with the
 # original app's exported providers (for example FB_APP_COMMUNICATION).
 uses_permission_tags = {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}
 for node in manifest.iter():
@@ -78,6 +78,29 @@ requested_permissions = {
 if required_cross_app_permission in requested_permissions:
     print("Preserved original Facebook cross-app permission request.")
 
+# Patch the cross-app provider worker: clones cannot access the original app's
+# signature-protected providers. Treat SecurityException like the existing
+# provider/database failures so this background worker does not crash the app.
+worker_path = os.path.join(ROOT, "smali_classes2", "X", "41V.smali")
+if not os.path.isfile(worker_path):
+    raise SystemExit(f"Expected ARM64 secondary-DEX worker not found: {worker_path}")
+with open(worker_path, encoding="utf-8") as handle:
+    worker = handle.read()
+provider_catches = [
+    (".catch Ljava/lang/IllegalArgumentException; {:try_start_1 .. :try_end_1} :catch_1",
+     ".catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1"),
+    (".catch Ljava/lang/IllegalArgumentException; {:try_start_2 .. :try_end_2} :catch_2",
+     ".catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2"),
+]
+for anchor, addition in provider_catches:
+    if addition not in worker:
+        if anchor not in worker:
+            raise SystemExit(f"Cannot safely patch provider exception range: {anchor}")
+        worker = worker.replace(anchor, anchor + "\n    " + addition, 1)
+with open(worker_path, "w", encoding="utf-8") as handle:
+    handle.write(worker)
+print("Patched MuteStatusUpdate to tolerate SecurityException from cross-app providers.")
+
 tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
 found = False
@@ -89,7 +112,7 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
     changed = False
     for node in res_tree.getroot().iter("string"):
         if node.get("name") == "app_short_name":
-            node.text = "Lite1"
+            node.text = "Lite 9"
             changed = found = True
     if changed:
         res_tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -97,6 +120,6 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
 if not found:
     raise SystemExit("Could not find string resource app_short_name; refusing to build with an unchanged label.")
 
-print(f"Prepared clone: {NEW} (label Lite1)")
+print(f"Prepared clone: {NEW} (label Lite 9)")
 for original, replacement in sorted(permission_map.items()):
     print(f"Reassigned permission: {original} -> {replacement}")
