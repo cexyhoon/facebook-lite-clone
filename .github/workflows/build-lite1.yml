@@ -9,7 +9,7 @@ on:
       - 'scripts/prepare_lite1.py'
       - '.github/workflows/build-lite1.yml'
   push:
-    branches: [main]
+    branches: [main, temporary/lite9]
     paths:
       - 'Lite-arm64-unpacked.zip'
       - 'scripts/prepare_lite1.py'
