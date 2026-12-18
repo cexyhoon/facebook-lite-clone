@@ -63,7 +63,7 @@ jobs:
           unzip -p Lite-arm64-unpacked.zip Lite-arm64-unpacked.apk > Lite-source.apk
           test -s Lite-source.apk
           unzip -t Lite543-msys-splits.zip
-          unzip -l Lite-source.apk | grep -E 'classes2\\.dex'
+          unzip -l Lite-source.apk | grep -E 'classes2\.dex'
           unzip -l Lite-source.apk | grep -E 'classes3\.dex'
           unzip -l Lite-source.apk | grep -F 'lib/arm64-v8a/libsuperpack-jni.so'
 
@@ -206,10 +206,22 @@ jobs:
             --out Lite1.apk Lite1-aligned.apk
           apksigner verify --verbose Lite1.apk
           aapt dump badging Lite1.apk | head -3
+          python3 scripts/build_msys_splits.py \
+            --archive Lite543-msys-splits.zip \
+            --base-manifest verify-lite1/AndroidManifest.xml \
+            --apktool ./apktool \
+            --zipalign zipalign \
+            --apksigner apksigner \
+            --keystore lite1-release.keystore \
+            --key-alias lite1 \
+            --password-env KEYSTORE_PASSWORD \
+            --output-dir Lite1-splits
 
       - name: Upload Lite1 APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Lite1-APK-ARM64
-          path: |\n            Lite1.apk\n            Lite1-splits/*.apk\n          if-no-files-found: error
+          path: |
+            Lite1.apk
+            Lite1-splits/*.apk\n          if-no-files-found: error
           retention-days: 14
