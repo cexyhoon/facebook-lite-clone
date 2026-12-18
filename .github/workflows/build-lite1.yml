@@ -223,5 +223,6 @@ jobs:
           name: Lite1-APK-ARM64
           path: |
             Lite1.apk
-            Lite1-splits/*.apk\n          if-no-files-found: error
+            Lite1-splits/*.apk
+          if-no-files-found: error
           retention-days: 14
