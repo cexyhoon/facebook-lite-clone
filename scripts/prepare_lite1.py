@@ -112,11 +112,12 @@ for relative_path, replacements in provider_patches.items():
     for old, new in replacements.items():
         content = content.replace(old, new)
         if new not in content:
-            print(f"Provider patch diagnostic: {path}; missing replacement: {new}")
-            with open(path, encoding="utf-8") as diagnostic:
-                for line_number, line in enumerate(diagnostic, 1):
-                    if any(token in line.lower() for token in ("facebook", "provider", "user_values", "content://")):
-                        print(f"{line_number}: {line.rstrip()}")
+            os.makedirs("provider-diagnostics", exist_ok=True)
+            diagnostic_path = os.path.join("provider-diagnostics", os.path.basename(path))
+            with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
+                diagnostic.write(content)
+            print(f"Provider patch diagnostic saved: {diagnostic_path}; missing replacement: {new}")
+            print(f"Diagnostic file size: {len(content)} characters")
             raise SystemExit(f"Provider patch verification failed: {path}: {new}")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(content)
