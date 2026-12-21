@@ -3,15 +3,15 @@ name: Build Lite1 APK
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, fix/msys-split-aware-build]
     paths:
-      - "Lite-arm64-unpacked.zip"
+      - "Lite542-Full-Extract.zip"
       - "scripts/prepare_lite1.py"
       - ".github/workflows/build-lite1.yml"
   push:
-    branches: [main]
+    branches: [main, fix/msys-split-aware-build]
     paths:
-      - "Lite-arm64-unpacked.zip"
+      - "Lite542-Full-Extract.zip"
       - "scripts/prepare_lite1.py"
       - ".github/workflows/build-lite1.yml"
 
@@ -22,14 +22,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout Lite1 repository
         uses: actions/checkout@v7
+
+      - name: Checkout pinned Superpack decoder
+        uses: actions/checkout@v7
+        with:
+          repository: SysAdminDoc/HushFacebook
+          ref: 4c99ada00d7cf2d7f7d6fefa8406eb7aa9f7b0ec
+          path: HushFacebook
 
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -52,39 +59,99 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
           keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
 
-      - name: Extract and validate ARM64 source APK
-        run: |
-          unzip -t Lite-arm64-unpacked.zip
-          unzip -Z1 Lite-arm64-unpacked.zip | grep -Fx 'Lite-arm64-unpacked.apk'
-          unzip -p Lite-arm64-unpacked.zip Lite-arm64-unpacked.apk > Lite-source.apk
-          test -s Lite-source.apk
-          aapt dump badging Lite-source.apk | grep -F "versionName='542.0.0.7.103'"
-          aapt dump badging Lite-source.apk | grep -F "package: name='com.facebook.lite'"
-          unzip -l Lite-source.apk | grep -E 'classes2\.dex'
-          unzip -l Lite-source.apk | grep -E 'classes3\.dex'
-          unzip -l Lite-source.apk | grep -F 'lib/arm64-v8a/libsuperpack-jni.so'
-
-      - name: Inspect available split-shell DEX assets
+      - name: Reconstruct and validate Lite 542 source APK
         run: |
           python3 - <<'PY'
           import os
           import zipfile
-          for path in ("Lite.apk", "Lite-source.apk"):
-              if not os.path.isfile(path):
-                  print(f"{path}: not present")
-                  continue
-              with zipfile.ZipFile(path) as apk:
-                  names = apk.namelist()
-                  matches = [n for n in names if "secondary-program-dex" in n.lower() or (n.startswith("assets/") and n.lower().endswith(".dex"))]
-                  print(f"{path}: {len(names)} entries; split-shell candidates={matches}")
-                  print(f"{path}: root dex={[n for n in names if n.endswith('.dex') and '/' not in n]}")
-                  for item in ("assets/secondary-program-dex-jars/dex_manifest.txt", "assets/secondary-program-dex-jars/metadata.txt"):
-                      if item in names:
-                          print(f"--- {path}:{item} ---")
-                          try:
-                              print(apk.read(item).decode("utf-8", errors="replace")[:12000])
-                          except Exception as exc:
-                              print(f"Could not decode metadata: {exc}")
+
+          archive = "Lite542-Full-Extract.zip"
+          root = "source-tree"
+          if not os.path.isfile(archive):
+              raise SystemExit(f"Missing source archive: {archive}")
+          os.makedirs(root, exist_ok=True)
+          with zipfile.ZipFile(archive) as bundle:
+              bad = bundle.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP entry: {bad}")
+              for item in bundle.infolist():
+                  name = item.filename
+                  if name.startswith("/") or ".." in name.split("/"):
+                      raise SystemExit(f"Unsafe path in source ZIP: {name}")
+                  bundle.extract(item, root)
+
+          required = (
+              "AndroidManifest.xml",
+              "classes.dex",
+              "assets/secondary-program-dex-jars/metadata.txt",
+              "assets/secondary-program-dex-jars/store-0.dex.spo",
+              "lib/arm64-v8a/libsuperpack-jni.so",
+          )
+          missing = [name for name in required if not os.path.isfile(os.path.join(root, name))]
+          if missing:
+              raise SystemExit("Source ZIP is missing required Lite 542 files: " + ", ".join(missing))
+
+          with zipfile.ZipFile("Lite-source.apk", "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as apk:
+              for base, dirs, files in os.walk(root):
+                  dirs.sort()
+                  for filename in sorted(files):
+                      path = os.path.join(base, filename)
+                      name = os.path.relpath(path, root).replace(os.sep, "/")
+                      apk.write(path, name)
+
+          print(f"Reconstructed Lite-source.apk ({os.path.getsize('Lite-source.apk')} bytes)")
+          metadata = os.path.join(root, "assets/secondary-program-dex-jars/metadata.txt")
+          with open(metadata, encoding="utf-8") as handle:
+              lines = [line.strip() for line in handle if line.strip()]
+          dex_lines = [line for line in lines if not line.startswith(".")]
+          if not dex_lines:
+              raise SystemExit("Lite 542 metadata contains no secondary DEX entries")
+          print("Superpack metadata:")
+          print("\n".join(lines))
+          PY
+          aapt dump badging Lite-source.apk | grep -F "versionName='542.0.0.7.103'"
+          aapt dump badging Lite-source.apk | grep -F "package: name='com.facebook.lite'"
+
+      - name: Build pinned desktop Superpack decoder
+        run: |
+          chmod +x HushFacebook/gradlew
+          HushFacebook/gradlew -p HushFacebook/scripts/superpack-desktop installDist --no-daemon
+
+      - name: Decode Superpack and verify every secondary DEX
+        run: |
+          mkdir -p decoded-dex
+          HushFacebook/scripts/superpack-desktop/build/install/superpack-desktop/bin/superpack-desktop \
+            "$PWD/source-tree/lib/arm64-v8a/libsuperpack-jni.so" \
+            "$PWD/source-tree/assets/secondary-program-dex-jars/store-0.dex.spo" \
+            "$PWD/source-tree/assets/secondary-program-dex-jars/metadata.txt" \
+            "$PWD/decoded-dex" | tee superpack-decode.log
+          grep -q '^VERIFIED ' superpack-decode.log
+          test -n "$(find decoded-dex -maxdepth 1 -type f -name 'secondary-*.dex' -print -quit)"
+
+      - name: Rewrite Lite 542 to storeless root-DEX layout
+        run: |
+          java -Xmx1g HushFacebook/scripts/superpack/hushfacebook/superpack/StorelessApk.java \
+            Lite-source.apk decoded-dex Lite-storeless.apk
+          python3 - <<'PY'
+          import zipfile
+
+          with zipfile.ZipFile("Lite-storeless.apk") as apk:
+              names = set(apk.namelist())
+              dex = sorted(
+                  (name for name in names if name.startswith("classes") and name.endswith(".dex") and "/" not in name),
+                  key=lambda name: 1 if name == "classes.dex" else int(name[7:-4]),
+              )
+              if len(dex) < 3 or dex[:3] != ["classes.dex", "classes2.dex", "classes3.dex"]:
+                  raise SystemExit(f"Expected root classes.dex/classes2.dex/classes3.dex, found: {dex}")
+              metadata = apk.read("assets/secondary-program-dex-jars/metadata.txt").decode("utf-8")
+              if metadata.strip():
+                  raise SystemExit(f"Lite 542 metadata must be empty after storeless conversion, got: {metadata!r}")
+              if "assets/secondary-program-dex-jars/store-0.dex.spo" in names:
+                  raise SystemExit("Superpack store still exists after conversion")
+              for name in dex:
+                  if not apk.read(name).startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid root DEX header: {name}")
+              print("Verified storeless layout:", ", ".join(dex))
           PY
 
       - name: Decode, patch and customize Lite1
@@ -92,65 +159,25 @@ jobs:
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
-          ./apktool d -f Lite-source.apk -o decoded
-          # The split-shell loader opens secondary DEX files from this exact
-          # asset directory. The ARM64 source APK stores the same DEX files at
-          # its root, so stage byte-identical copies before rebuilding.
-          python3 - <<'PY'
-          import hashlib
-          import os
-          import zipfile
-
-          source = "Lite-source.apk"
-          decoded = "decoded"
-          asset_dir = os.path.join(decoded, "assets", "secondary-program-dex-jars")
-          dex_names = ("classes2.dex", "classes3.dex")
-          os.makedirs(asset_dir, exist_ok=True)
-
-          with zipfile.ZipFile(source) as apk:
-              names = set(apk.namelist())
-              for dex in dex_names:
-                  if dex not in names:
-                      raise SystemExit(f"Missing root-relative source DEX: {dex}")
-                  data = apk.read(dex)
-                  if not data.startswith(b"dex\n"):
-                      raise SystemExit(f"Invalid DEX header: {dex}")
-                  target = os.path.join(asset_dir, dex)
-                  with open(target, "wb") as handle:
-                      handle.write(data)
-                  with open(target, "rb") as handle:
-                      copied = handle.read()
-                  if copied != data:
-                      raise SystemExit(f"DEX asset copy mismatch: {dex}")
-                  print(f"Staged {target}: {len(data)} bytes, sha1={hashlib.sha1(data).hexdigest()}")
-
-          metadata = os.path.join(asset_dir, "metadata.txt")
-          if not os.path.isfile(metadata):
-              raise SystemExit(f"Missing split-shell metadata: {metadata}")
-          with open(metadata, encoding="utf-8") as handle:
-              metadata_text = handle.read()
-          for dex in dex_names:
-              if dex not in metadata_text:
-                  raise SystemExit(f"Split-shell metadata does not reference {dex}")
-          print("Both secondary DEX assets staged and metadata references verified.")
-          PY
+          ./apktool d -f Lite-storeless.apk -o decoded
           python3 scripts/prepare_lite1.py
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
           grep -q '.catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2' decoded/smali_classes2/X/41V.smali
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
-      - name: Verify rebuilt manifest, DEX and ARM64 library
+      - name: Verify rebuilt Lite1 package, DEX layout and native library
         run: |
           ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           import zipfile
-          path = "verify-lite1/AndroidManifest.xml"
-          root = ET.parse(path).getroot()
+
+          root = ET.parse("verify-lite1/AndroidManifest.xml").getroot()
           android = "{http://schemas.android.com/apk/res/android}"
           expected_package = "com.cexyhoon.facebooklite1"
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
+
           collisions = []
           for node in root.iter():
               if node.tag in {"permission", "permission-tree", "permission-group"}:
@@ -159,35 +186,28 @@ jobs:
                       collisions.append(name)
           if collisions:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
+
           with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
               names = set(apk.namelist())
-              for item in (
+              required = (
                   "classes.dex",
                   "classes2.dex",
                   "classes3.dex",
-                  "assets/secondary-program-dex-jars/classes2.dex",
-                  "assets/secondary-program-dex-jars/classes3.dex",
                   "assets/secondary-program-dex-jars/metadata.txt",
                   "lib/arm64-v8a/libsuperpack-jni.so",
-              ):
+              )
+              for item in required:
                   if item not in names:
-                      raise SystemExit(f"Missing expected ARM64/split-shell component: {item}")
-
-              import hashlib
+                      raise SystemExit(f"Missing expected component: {item}")
+              if any(name.endswith(".spo") for name in names):
+                  raise SystemExit("Unexpected Superpack store remains in rebuilt APK")
               metadata = apk.read("assets/secondary-program-dex-jars/metadata.txt").decode("utf-8")
-              expected = {}
-              for line in metadata.splitlines():
-                  fields = line.split()
-                  if len(fields) >= 3 and fields[0] in {"classes2.dex", "classes3.dex"}:
-                      expected[fields[0]] = fields[1]
-              for dex in ("classes2.dex", "classes3.dex"):
-                  if dex not in expected:
-                      raise SystemExit(f"Missing {dex} entry in split-shell metadata")
-                  data = apk.read(f"assets/secondary-program-dex-jars/{dex}")
-                  actual = hashlib.sha1(data).hexdigest()
-                  if actual != expected[dex]:
-                      raise SystemExit(f"SHA-1 mismatch for split-shell asset {dex}: {actual} != {expected[dex]}")
-          print("Verified Lite1 package, permission ownership, root DEX, split-shell DEX assets, metadata hashes and ARM64 native library.")
+              if metadata.strip():
+                  raise SystemExit(f"Lite 542 metadata is not empty: {metadata!r}")
+              for dex in ("classes.dex", "classes2.dex", "classes3.dex"):
+                  if not apk.read(dex).startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid DEX header: {dex}")
+          print("Verified Lite1 package, permission ownership, root DEX files, empty Lite metadata and ARM64 native library.")
           PY
 
       - name: Align and sign APK
@@ -208,7 +228,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Lite1-APK-ARM64
-          path: |
-            Lite1.apk
+          path: Lite1.apk
           if-no-files-found: error
           retention-days: 14
