@@ -78,6 +78,46 @@ requested_permissions = {
 if required_cross_app_permission in requested_permissions:
     print("Preserved original Facebook cross-app permission request.")
 
+# Patch clone self-provider authorities in Smali. Only these verified
+# self-provider references are rewritten; unrelated Facebook package strings
+# must remain untouched.
+provider_patches = {
+    "smali_classes2/X/22a.smali": {
+        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
+        "content://com.facebook.lite.provider.UserValuesProvider/user_values":
+            "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
+    },
+    "smali_classes2/X/3HK.smali": {
+        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
+        "content://com.facebook.lite.provider.LiteUserValuesProvider/user_values":
+            "content://com.cexyhoon.facebooklite1.provider.LiteUserValuesProvider/user_values",
+    },
+    "smali_classes2/X/3XE.smali": {
+        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
+        "content://com.facebook.lite.provider.UserValuesProvider/user_values":
+            "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
+    },
+    "smali_classes2/X/3HD.smali": {
+        "content://com.facebook.lite.ClientMessagePushDedupInfoProvider/mutestatus":
+            "content://com.cexyhoon.facebooklite1.ClientMessagePushDedupInfoProvider/mutestatus",
+    },
+}
+
+for relative_path, replacements in provider_patches.items():
+    path = os.path.join(ROOT, relative_path)
+    if not os.path.isfile(path):
+        raise SystemExit(f"Required provider Smali file missing: {path}")
+    with open(path, encoding="utf-8") as handle:
+        content = handle.read()
+    for old, new in replacements.items():
+        content = content.replace(old, new)
+        if new not in content:
+            raise SystemExit(f"Provider patch verification failed: {path}: {new}")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(content)
+
+print("Patched 4 verified clone self-provider Smali references.")
+
 # Patch the cross-app provider worker: clones cannot access the original app's
 # signature-protected providers. Treat SecurityException like the existing
 # provider/database failures so this background worker does not crash the app.
