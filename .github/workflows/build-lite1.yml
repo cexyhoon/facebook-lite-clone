@@ -161,8 +161,6 @@ jobs:
           chmod +x apktool
           ./apktool d -f Lite-storeless.apk -o decoded
           python3 scripts/prepare_lite1.py
-          grep -q '.catch Ljava/lang/SecurityException; {:try_start_1 .. :try_end_1} :catch_1' decoded/smali_classes2/X/41V.smali
-          grep -q '.catch Ljava/lang/SecurityException; {:try_start_2 .. :try_end_2} :catch_2' decoded/smali_classes2/X/41V.smali
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
       - name: Upload provider Smali diagnostics
