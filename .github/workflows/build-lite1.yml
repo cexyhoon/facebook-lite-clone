@@ -84,7 +84,7 @@ jobs:
                   if dex not in names:
                       raise SystemExit(f"Missing original root DEX: {dex}")
                   data = apk.read(dex)
-                  if not data.startswith(b"dex\\n"):
+                  if not data.startswith(b"dex\n"):
                       raise SystemExit(f"Invalid DEX header: {dex}")
                   target = os.path.join(asset_dir, dex)
                   with open(target, "wb") as handle:
