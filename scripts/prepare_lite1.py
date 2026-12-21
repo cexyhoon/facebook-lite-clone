@@ -78,51 +78,53 @@ requested_permissions = {
 if required_cross_app_permission in requested_permissions:
     print("Preserved original Facebook cross-app permission request.")
 
-# Patch clone self-provider authorities in Smali. Only these verified
-# self-provider references are rewritten; unrelated Facebook package strings
-# must remain untouched.
-provider_patches = {
-    "smali_classes2/X/22a.smali": {
-        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
-        "content://com.facebook.lite.provider.UserValuesProvider/user_values":
-            "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
-    },
-    "smali_classes2/X/3HK.smali": {
-        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
-        "content://com.facebook.lite.provider.LiteUserValuesProvider/user_values":
-            "content://com.cexyhoon.facebooklite1.provider.LiteUserValuesProvider/user_values",
-    },
-    "smali_classes2/X/3XE.smali": {
-        '"com.facebook.lite"': '"com.cexyhoon.facebooklite1"',
-        "content://com.facebook.lite.provider.UserValuesProvider/user_values":
-            "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
-    },
-    "smali_classes2/X/3HD.smali": {
-        "content://com.facebook.lite.ClientMessagePushDedupInfoProvider/mutestatus":
-            "content://com.cexyhoon.facebooklite1.ClientMessagePushDedupInfoProvider/mutestatus",
-    },
+# Patch clone self-provider authorities by exact URI, not obfuscated class
+# names. Class IDs vary between Lite builds; provider URI strings are stable.
+provider_replacements = {
+    "content://com.facebook.lite.provider.UserValuesProvider/user_values":
+        "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
+    "content://com.facebook.lite.provider.LiteUserValuesProvider/user_values":
+        "content://com.cexyhoon.facebooklite1.provider.LiteUserValuesProvider/user_values",
+    "content://com.facebook.lite.ClientMessagePushDedupInfoProvider/mutestatus":
+        "content://com.cexyhoon.facebooklite1.ClientMessagePushDedupInfoProvider/mutestatus",
 }
+smali_files = []
+for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
+    if os.path.isdir(smali_root):
+        smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
 
-for relative_path, replacements in provider_patches.items():
-    path = os.path.join(ROOT, relative_path)
-    if not os.path.isfile(path):
-        raise SystemExit(f"Required provider Smali file missing: {path}")
+replacement_counts = {old: 0 for old in provider_replacements}
+for path in smali_files:
     with open(path, encoding="utf-8") as handle:
         content = handle.read()
-    for old, new in replacements.items():
-        content = content.replace(old, new)
-        if new not in content:
-            os.makedirs("provider-diagnostics", exist_ok=True)
-            diagnostic_path = os.path.join("provider-diagnostics", os.path.basename(path))
-            with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
-                diagnostic.write(content)
-            print(f"Provider patch diagnostic saved: {diagnostic_path}; missing replacement: {new}")
-            print(f"Diagnostic file size: {len(content)} characters")
-            raise SystemExit(f"Provider patch verification failed: {path}: {new}")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(content)
+    changed = False
+    for old, new in provider_replacements.items():
+        count = content.count(old)
+        if count:
+            content = content.replace(old, new)
+            replacement_counts[old] += count
+            changed = True
+    if changed:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
 
-print("Patched 4 verified clone self-provider Smali references.")
+missing_uris = [uri for uri, count in replacement_counts.items() if count == 0]
+if missing_uris:
+    os.makedirs("provider-diagnostics", exist_ok=True)
+    with open("provider-diagnostics/provider-scan.txt", "w", encoding="utf-8") as diagnostic:
+        diagnostic.write("Smali files scanned: " + str(len(smali_files)) + "\\n")
+        for path in smali_files:
+            with open(path, encoding="utf-8") as handle:
+                for line_number, line in enumerate(handle, 1):
+                    if any(token in line for token in ("UserValuesProvider", "ClientMessagePushDedupInfoProvider")):
+                        diagnostic.write(f"{path}:{line_number}: {line}")
+        diagnostic.write("\\nReplacement counts:\\n")
+        for uri, count in replacement_counts.items():
+            diagnostic.write(f"{count}: {uri}\\n")
+    raise SystemExit("Provider URI(s) not found in decoded Smali: " + "; ".join(missing_uris))
+
+print("Patched provider URIs: " + ", ".join(f"{count} occurrence(s)" for count in replacement_counts.values()))
+
 
 # Patch the cross-app provider worker: clones cannot access the original app's
 # signature-protected providers. Treat SecurityException like the existing
