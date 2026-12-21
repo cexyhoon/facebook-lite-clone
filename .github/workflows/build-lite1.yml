@@ -58,6 +58,8 @@ jobs:
           unzip -Z1 Lite-arm64-unpacked.zip | grep -Fx 'Lite-arm64-unpacked.apk'
           unzip -p Lite-arm64-unpacked.zip Lite-arm64-unpacked.apk > Lite-source.apk
           test -s Lite-source.apk
+          aapt dump badging Lite-source.apk | grep -F "versionName='542.0.0.7.103'"
+          aapt dump badging Lite-source.apk | grep -F "package: name='com.facebook.lite'"
           unzip -l Lite-source.apk | grep -E 'classes2\.dex'
           unzip -l Lite-source.apk | grep -E 'classes3\.dex'
           unzip -l Lite-source.apk | grep -F 'lib/arm64-v8a/libsuperpack-jni.so'
