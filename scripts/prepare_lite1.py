@@ -146,6 +146,9 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
     # runtime access check can be traced without guessing from token matches.
     focused_files = (
         os.path.join(ROOT, "smali_classes2/com/facebook/lite/diode/IgLiteUserValuesProvider.smali"),
+        os.path.join(ROOT, "smali_classes2/com/facebook/lite/diode/0Cc.smali"),
+        os.path.join(ROOT, "smali_classes2/X/0Cc.smali"),
+        os.path.join(ROOT, "smali_classes2/X/6NC.smali"),
         os.path.join(ROOT, "smali_classes2/X/22a.smali"),
         os.path.join(ROOT, "smali_classes2/X/3XH.smali"),
     )
