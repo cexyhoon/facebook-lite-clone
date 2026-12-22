@@ -2,6 +2,10 @@ name: Preserve working Lite1 release
 
 on:
   workflow_dispatch:
+  push:
+    branches: [fix/msys-split-aware-build]
+    paths:
+      - ".github/workflows/preserve-lite1-release.yml"
 
 permissions:
   actions: read
