@@ -161,6 +161,20 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
             with open(path, encoding="utf-8") as handle:
                 diagnostic.write(handle.read())
 
+    diagnostic.write("\\nManifest permission declarations and requests:\\n")
+    for node in manifest.iter():
+        if node.tag in permission_tags or node.tag in uses_permission_tags:
+            diagnostic.write(f"{node.tag}: {node.get(ANDROID + 'name', '')}\\n")
+
+    # Obfuscated classes may be assigned to a different DEX after Superpack
+    # reconstruction. Resolve by basename across every decoded Smali tree.
+    for basename in ("6NC.smali", "05I.smali", "0Cf.smali", "0CV.smali"):
+        matches = glob.glob(os.path.join(ROOT, "smali*", "**", basename), recursive=True)
+        for path in matches:
+            diagnostic.write(f"\\n\\n===== FULL FILE: {path} =====\\n")
+            with open(path, encoding="utf-8") as handle:
+                diagnostic.write(handle.read())
+
 if missing_uris:
     raise SystemExit("Provider URI(s) not found in decoded Smali: " + "; ".join(missing_uris))
 
