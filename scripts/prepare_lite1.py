@@ -12,13 +12,17 @@ manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
 tree = ET.parse(manifest_path)
 manifest = tree.getroot()
 manifest.set("package", NEW)
+# android:debuggable belongs on <application>, not the <manifest> root.
+application = manifest.find("application")
+if application is None:
+    raise SystemExit("Manifest has no <application> element")
 # Diagnostic-only builds can opt into adb run-as access to app-private files.
 # Release builds remain non-debuggable unless explicitly requested at dispatch.
 debuggable = os.environ.get("LITE1_DEBUGGABLE", "0").lower() in {"1", "true", "yes"}
 if debuggable:
-    manifest.set(ANDROID + "debuggable", "true")
+    application.set(ANDROID + "debuggable", "true")
 else:
-    manifest.attrib.pop(ANDROID + "debuggable", None)
+    application.attrib.pop(ANDROID + "debuggable", None)
 manifest.attrib.pop(ANDROID + "sharedUserId", None)
 manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
