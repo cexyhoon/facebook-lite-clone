@@ -1,4 +1,4 @@
-name: Build Lite1 APK
+name: Build Lite2-Lite9-Lite0 APKs
 
 on:
   workflow_dispatch:
@@ -7,9 +7,9 @@ on:
         description: "Build a temporary debuggable APK for app_modules diagnostics"
         required: true
         type: boolean
-        default: true
+        default: false
   pull_request:
-    branches: [main, fix/msys-split-aware-build]
+    branches: [main, fix/msys-split-aware-build, feature/lite2-lite0-multi-apk]
     paths:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_lite1.py"
@@ -22,11 +22,19 @@ on:
       - ".github/workflows/build-lite1.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [2, 3, 4, 5, 6, 7, 8, 9, 0]
+    env:
+      LITE_VARIANT: ${{ matrix.variant }}
+      APP_PACKAGE: com.cexyhoon.facebooklite${{ matrix.variant }}
+      APP_NAME: Lite${{ matrix.variant }}
     steps:
       - name: Checkout Lite1 repository
         uses: actions/checkout@v7
@@ -160,7 +168,7 @@ jobs:
               print("Verified storeless layout:", ", ".join(dex))
           PY
 
-      - name: Decode, patch and customize Lite1
+      - name: Decode, patch and customize Lite variant
         env:
           LITE1_DEBUGGABLE: ${{ inputs.debuggable && '1' || '0' }}
         run: |
@@ -193,12 +201,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: provider-smali-diagnostics
+          name: provider-smali-diagnostics-Lite${{ matrix.variant }}
           path: provider-diagnostics/**
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Verify rebuilt Lite1 package, DEX layout and native library
+      - name: Verify rebuilt Lite package, DEX layout and native library
+        env:
+          APP_PACKAGE: ${{ env.APP_PACKAGE }}
         run: |
           ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
           python3 - <<'PY'
@@ -207,7 +217,8 @@ jobs:
 
           root = ET.parse("verify-lite1/AndroidManifest.xml").getroot()
           android = "{http://schemas.android.com/apk/res/android}"
-          expected_package = "com.cexyhoon.facebooklite1"
+          import os
+          expected_package = os.environ["APP_PACKAGE"]
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
           application = root.find("application")
@@ -284,11 +295,27 @@ jobs:
           print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
           PY
           aapt dump badging Lite1.apk | head -3
+          cp Lite1.apk "Lite${LITE_VARIANT}.apk"
 
-      - name: Upload Lite1 APK artifact
+      - name: Upload Lite APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lite1-APK-ARM64
-          path: Lite1.apk
+          name: Lite${{ matrix.variant }}-APK-ARM64
+          path: Lite${{ matrix.variant }}.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish Lite APK release
+        if: github.event_name != 'pull_request' && inputs.debuggable != true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lite${{ matrix.variant }}-v542.0.0.7.103
+          name: Lite${{ matrix.variant }} — Facebook Lite 542
+          body: |
+            Independent Lite${{ matrix.variant }} clone built from Facebook Lite 542.0.0.7.103.
+
+            Package: `com.cexyhoon.facebooklite${{ matrix.variant }}`
+            Architecture: ARM64-v8a
+          files: Lite${{ matrix.variant }}.apk
+          fail_on_unmatched_files: true
+          make_latest: false

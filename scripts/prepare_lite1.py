@@ -5,7 +5,11 @@ import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
-NEW = "com.cexyhoon.facebooklite1"
+VARIANT = os.environ.get("LITE_VARIANT", "1")
+if VARIANT not in {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}:
+    raise SystemExit(f"Unsupported Lite variant: {VARIANT}")
+NEW = f"com.cexyhoon.facebooklite{VARIANT}"
+APP_LABEL = f"Lite{VARIANT}"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
@@ -93,11 +97,11 @@ if required_cross_app_permission in requested_permissions:
 # names. Class IDs vary between Lite builds; provider URI strings are stable.
 provider_replacements = {
     "content://com.facebook.lite.provider.UserValuesProvider/user_values":
-        "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
+        f"content://{NEW}.provider.UserValuesProvider/user_values",
     "content://com.facebook.lite.provider.LiteUserValuesProvider/user_values":
-        "content://com.cexyhoon.facebooklite1.provider.LiteUserValuesProvider/user_values",
+        f"content://{NEW}.provider.LiteUserValuesProvider/user_values",
     "content://com.facebook.lite.ClientMessagePushDedupInfoProvider/mutestatus":
-        "content://com.cexyhoon.facebooklite1.ClientMessagePushDedupInfoProvider/mutestatus",
+        f"content://{NEW}.ClientMessagePushDedupInfoProvider/mutestatus",
 }
 smali_files = []
 for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
@@ -296,7 +300,7 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
     changed = False
     for node in res_tree.getroot().iter("string"):
         if node.get("name") == "app_short_name":
-            node.text = "Lite1"
+            node.text = APP_LABEL
             changed = found = True
     if changed:
         res_tree.write(path, encoding="utf-8", xml_declaration=True)
@@ -304,6 +308,6 @@ for path in glob.glob(os.path.join(ROOT, "res", "values*", "*.xml")):
 if not found:
     raise SystemExit("Could not find string resource app_short_name; refusing to build with an unchanged label.")
 
-print(f"Prepared clone: {NEW} (label Lite1)")
+print(f"Prepared clone: {NEW} (label {APP_LABEL})")
 for original, replacement in sorted(permission_map.items()):
     print(f"Reassigned permission: {original} -> {replacement}")
