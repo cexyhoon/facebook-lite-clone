@@ -34,3 +34,13 @@
 All 10 variants have separate Android package IDs, so they can be installed side-by-side. Tested working on device.
 
 > Download only from this repository's official [GitHub Releases](https://github.com/cexyhoon/facebook-lite-clone/releases).
+
+---
+
+## ⭐ Support this project
+
+If you find this project useful, please consider giving this repository a **Star ⭐**.
+
+Every star, share, and bit of feedback means a lot and motivates me to keep improving the project and working on future updates. Your support is greatly appreciated! ❤️
+
+**Enjoying the project? [Star this repository](https://github.com/cexyhoon/facebook-lite-clone) and help it reach more people!**
