@@ -109,18 +109,40 @@ for path in smali_files:
             handle.write(content)
 
 missing_uris = [uri for uri, count in replacement_counts.items() if count == 0]
+
+# Always retain focused diagnostics from the decoded original manifest and DEX
+# Smali. These are needed to investigate provider access failures at runtime.
+os.makedirs("provider-diagnostics", exist_ok=True)
+diagnostic_path = os.path.join("provider-diagnostics", "provider-scan.txt")
+with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
+    diagnostic.write("Smali files scanned: " + str(len(smali_files)) + "\\n")
+    diagnostic.write("Provider URI replacement counts:\\n")
+    for uri, count in replacement_counts.items():
+        diagnostic.write(f"{count}: {uri}\\n")
+
+    diagnostic.write("\\nManifest provider declarations:\\n")
+    for node in manifest.iter("provider"):
+        attrs = {
+            key.rsplit("}", 1)[-1]: value
+            for key, value in node.attrib.items()
+        }
+        diagnostic.write("provider " + repr(attrs) + "\\n")
+
+    diagnostic.write("\\nIgLite/provider Smali references:\\n")
+    tokens = (
+        "IgLiteUserValuesProvider",
+        "UserValuesProvider",
+        "ClientMessagePushDedupInfoProvider",
+        "FB_APP_COMMUNICATION",
+        "ForegroundRequirementsManager",
+    )
+    for path in smali_files:
+        with open(path, encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, 1):
+                if any(token in line for token in tokens):
+                    diagnostic.write(f"{path}:{line_number}: {line}")
+
 if missing_uris:
-    os.makedirs("provider-diagnostics", exist_ok=True)
-    with open("provider-diagnostics/provider-scan.txt", "w", encoding="utf-8") as diagnostic:
-        diagnostic.write("Smali files scanned: " + str(len(smali_files)) + "\\n")
-        for path in smali_files:
-            with open(path, encoding="utf-8") as handle:
-                for line_number, line in enumerate(handle, 1):
-                    if any(token in line for token in ("UserValuesProvider", "ClientMessagePushDedupInfoProvider")):
-                        diagnostic.write(f"{path}:{line_number}: {line}")
-        diagnostic.write("\\nReplacement counts:\\n")
-        for uri, count in replacement_counts.items():
-            diagnostic.write(f"{count}: {uri}\\n")
     raise SystemExit("Provider URI(s) not found in decoded Smali: " + "; ".join(missing_uris))
 
 print("Patched provider URIs: " + ", ".join(f"{count} occurrence(s)" for count in replacement_counts.values()))
