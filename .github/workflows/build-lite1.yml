@@ -210,10 +210,13 @@ jobs:
           expected_package = "com.cexyhoon.facebooklite1"
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Manifest has no <application> element")
           expected_debuggable = "${{ inputs.debuggable && 'true' || 'false' }}"
-          actual_debuggable = root.get(android + "debuggable", "false").lower()
+          actual_debuggable = application.get(android + "debuggable", "false").lower()
           if actual_debuggable != expected_debuggable:
-              raise SystemExit(f"Wrong debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
+              raise SystemExit(f"Wrong application debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
 
           collisions = []
           for node in root.iter():
