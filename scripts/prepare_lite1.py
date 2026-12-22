@@ -115,20 +115,20 @@ missing_uris = [uri for uri, count in replacement_counts.items() if count == 0]
 os.makedirs("provider-diagnostics", exist_ok=True)
 diagnostic_path = os.path.join("provider-diagnostics", "provider-scan.txt")
 with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
-    diagnostic.write("Smali files scanned: " + str(len(smali_files)) + "\\n")
-    diagnostic.write("Provider URI replacement counts:\\n")
+    diagnostic.write("Smali files scanned: " + str(len(smali_files)) + "\n")
+    diagnostic.write("Provider URI replacement counts:\n")
     for uri, count in replacement_counts.items():
-        diagnostic.write(f"{count}: {uri}\\n")
+        diagnostic.write(f"{count}: {uri}\n")
 
-    diagnostic.write("\\nManifest provider declarations:\\n")
+    diagnostic.write("\nManifest provider declarations:\n")
     for node in manifest.iter("provider"):
         attrs = {
             key.rsplit("}", 1)[-1]: value
             for key, value in node.attrib.items()
         }
-        diagnostic.write("provider " + repr(attrs) + "\\n")
+        diagnostic.write("provider " + repr(attrs) + "\n")
 
-    diagnostic.write("\\nIgLite/provider Smali references:\\n")
+    diagnostic.write("\nIgLite/provider Smali references:\n")
     tokens = (
         "IgLiteUserValuesProvider",
         "UserValuesProvider",
@@ -148,13 +148,16 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
         os.path.join(ROOT, "smali_classes2/com/facebook/lite/diode/IgLiteUserValuesProvider.smali"),
         os.path.join(ROOT, "smali_classes2/com/facebook/lite/diode/0Cc.smali"),
         os.path.join(ROOT, "smali_classes2/X/0Cc.smali"),
+        os.path.join(ROOT, "smali_classes2/X/0CU.smali"),
+        os.path.join(ROOT, "smali_classes2/X/2LR.smali"),
+        os.path.join(ROOT, "smali_classes2/X/2LQ.smali"),
         os.path.join(ROOT, "smali_classes2/X/6NC.smali"),
         os.path.join(ROOT, "smali_classes2/X/22a.smali"),
         os.path.join(ROOT, "smali_classes2/X/3XH.smali"),
     )
     for path in focused_files:
         if os.path.isfile(path):
-            diagnostic.write(f"\\n\\n===== FULL FILE: {path} =====\\n")
+            diagnostic.write(f"\n\n===== FULL FILE: {path} =====\n")
             with open(path, encoding="utf-8") as handle:
                 diagnostic.write(handle.read())
 
