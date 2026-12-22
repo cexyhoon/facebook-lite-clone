@@ -142,6 +142,19 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
                 if any(token in line for token in tokens):
                     diagnostic.write(f"{path}:{line_number}: {line}")
 
+    # Include full provider implementation and the exact caller blocks so the
+    # runtime access check can be traced without guessing from token matches.
+    focused_files = (
+        os.path.join(ROOT, "smali_classes2/com/facebook/lite/diode/IgLiteUserValuesProvider.smali"),
+        os.path.join(ROOT, "smali_classes2/X/22a.smali"),
+        os.path.join(ROOT, "smali_classes2/X/3XH.smali"),
+    )
+    for path in focused_files:
+        if os.path.isfile(path):
+            diagnostic.write(f"\\n\\n===== FULL FILE: {path} =====\\n")
+            with open(path, encoding="utf-8") as handle:
+                diagnostic.write(handle.read())
+
 if missing_uris:
     raise SystemExit("Provider URI(s) not found in decoded Smali: " + "; ".join(missing_uris))
 
