@@ -7,9 +7,9 @@ on:
         description: "Build a temporary debuggable APK for app_modules diagnostics"
         required: true
         type: boolean
-        default: true
+        default: false
   pull_request:
-    branches: [main, fix/msys-split-aware-build]
+    branches: [main, fix/msys-split-aware-build, feature/lite2-lite0-multi-apk]
     paths:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_lite1.py"
@@ -295,16 +295,18 @@ jobs:
           print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
           PY
           aapt dump badging Lite1.apk | head -3
+          cp Lite1.apk "Lite${LITE_VARIANT}.apk"
 
       - name: Upload Lite APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Lite${{ matrix.variant }}-APK-ARM64
-          path: Lite1.apk
+          path: Lite${{ matrix.variant }}.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish Lite APK release
+        if: github.event_name != 'pull_request' && inputs.debuggable != true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: lite${{ matrix.variant }}-v542.0.0.7.103
@@ -314,6 +316,6 @@ jobs:
 
             Package: `com.cexyhoon.facebooklite${{ matrix.variant }}`
             Architecture: ARM64-v8a
-          files: Lite1.apk
+          files: Lite${{ matrix.variant }}.apk
           fail_on_unmatched_files: true
           make_latest: false
