@@ -160,6 +160,24 @@ jobs:
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
           chmod +x apktool
           ./apktool d -f Lite-storeless.apk -o decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          config = Path("decoded/apktool.yml")
+          content = config.read_text(encoding="utf-8")
+          match = re.search(r"(?m)^doNotCompress:\s*(?:\n(?:[ \t]+.*|[ \t]*$))*", content)
+          if not match:
+              content = content.rstrip() + "\ndoNotCompress:\n- arsc\n"
+          else:
+              block = match.group(0)
+              if not re.search(r"(?m)^- arsc\s*$", block):
+                  content = content[:match.end()] + "- arsc\n" + content[match.end():]
+          config.write_text(content, encoding="utf-8")
+          if not re.search(r"(?m)^- arsc\s*$", config.read_text(encoding="utf-8")):
+              raise SystemExit("Failed to configure resources.arsc as uncompressed")
+          print("Configured Apktool to store resources.arsc without compression.")
+          PY
           python3 scripts/prepare_lite1.py
           ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
 
@@ -214,14 +232,17 @@ jobs:
               for dex in ("classes.dex", "classes2.dex", "classes3.dex"):
                   if not apk.read(dex).startswith(b"dex\n"):
                       raise SystemExit(f"Invalid DEX header: {dex}")
-          print("Verified Lite1 package, permission ownership, root DEX files, empty Lite metadata and ARM64 native library.")
+              resource = apk.getinfo("resources.arsc")
+              if resource.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("resources.arsc is compressed; Android 11+ requires it uncompressed")
           PY
 
       - name: Align and sign APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
-          zipalign -p -f 4 Lite1-unsigned.apk Lite1-aligned.apk
+          zipalign -f -v 4 Lite1-unsigned.apk Lite1-aligned.apk
+          zipalign -c -v 4 Lite1-aligned.apk
           apksigner sign \
             --ks lite1-release.keystore \
             --ks-key-alias lite1 \
@@ -229,6 +250,24 @@ jobs:
             --key-pass env:KEYSTORE_PASSWORD \
             --out Lite1.apk Lite1-aligned.apk
           apksigner verify --verbose Lite1.apk
+          zipalign -c -v 4 Lite1.apk
+          python3 - <<'PY'
+          import zipfile
+
+          with zipfile.ZipFile("Lite1.apk") as apk:
+              resource = apk.getinfo("resources.arsc")
+              if resource.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("Signed APK resources.arsc must remain uncompressed")
+              with open("Lite1.apk", "rb") as handle:
+                  handle.seek(resource.header_offset)
+                  header = handle.read(30)
+                  name_len = int.from_bytes(header[26:28], "little")
+                  extra_len = int.from_bytes(header[28:30], "little")
+                  data_offset = resource.header_offset + 30 + name_len + extra_len
+                  if data_offset % 4:
+                      raise SystemExit(f"resources.arsc data is not 4-byte aligned: offset {data_offset}")
+          print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
+          PY
           aapt dump badging Lite1.apk | head -3
 
       - name: Upload Lite1 APK artifact
