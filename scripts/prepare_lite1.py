@@ -97,11 +97,11 @@ if required_cross_app_permission in requested_permissions:
 # names. Class IDs vary between Lite builds; provider URI strings are stable.
 provider_replacements = {
     "content://com.facebook.lite.provider.UserValuesProvider/user_values":
-        "content://com.cexyhoon.facebooklite1.provider.UserValuesProvider/user_values",
+        f"content://{NEW}.provider.UserValuesProvider/user_values",
     "content://com.facebook.lite.provider.LiteUserValuesProvider/user_values":
-        "content://com.cexyhoon.facebooklite1.provider.LiteUserValuesProvider/user_values",
+        f"content://{NEW}.provider.LiteUserValuesProvider/user_values",
     "content://com.facebook.lite.ClientMessagePushDedupInfoProvider/mutestatus":
-        "content://com.cexyhoon.facebooklite1.ClientMessagePushDedupInfoProvider/mutestatus",
+        f"content://{NEW}.ClientMessagePushDedupInfoProvider/mutestatus",
 }
 smali_files = []
 for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
