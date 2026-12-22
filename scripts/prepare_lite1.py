@@ -104,6 +104,99 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
     if os.path.isdir(smali_root):
         smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
 
+# MSYS reads device_id from the clone package's preference file through
+# 0DX.A0H(). FbLitePhoneIdStore still writes it to the legacy
+# com.facebook.lite preference file, so narrowly fall back for this key only.
+device_id_smali = [
+    path for path in smali_files
+    if path.endswith("/X/0DX.smali")
+]
+if len(device_id_smali) != 1:
+    raise SystemExit(
+        "Expected exactly one X/0DX.smali for the device_id compatibility patch; "
+        f"found {len(device_id_smali)}: {device_id_smali}"
+    )
+
+device_id_path = device_id_smali[0]
+with open(device_id_path, encoding="utf-8") as handle:
+    device_id_content = handle.read()
+
+method_start_token = (
+    ".method public final A0k(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)"
+    "Ljava/lang/String;"
+)
+method_starts = [
+    index for index in range(len(device_id_content))
+    if device_id_content.startswith(method_start_token, index)
+]
+if len(method_starts) != 1:
+    raise SystemExit(
+        f"Expected exactly one A0k method in {device_id_path}; found {len(method_starts)}"
+    )
+
+method_start = method_starts[0]
+method_end = device_id_content.find(".end method", method_start)
+if method_end < 0:
+    raise SystemExit("Could not find the end of X/0DX.A0k()")
+
+method = device_id_content[method_start:method_end]
+if "Landroid/content/Context;->getSharedPreferences" not in method:
+    raise SystemExit("Unexpected A0k implementation; refusing device_id patch")
+if ":lite1_device_id_fallback_return" in method:
+    raise SystemExit("A0k device_id fallback patch is already present")
+
+return_instruction = "    return-object v0"
+if method.count(return_instruction) != 1:
+    raise SystemExit("Expected exactly one return-object v0 in A0k")
+
+fallback = """    if-nez v0, :lite1_device_id_fallback_return
+
+    const-string v1, "device_id"
+
+    invoke-virtual {v1, p2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :lite1_device_id_fallback_return
+
+    iget-object v1, p0, LX/0DX;->A00:Landroid/content/Context;
+
+    const-string p1, "com.facebook.lite"
+
+    const/4 v0, 0x0
+
+    invoke-virtual {v1, p1, v0}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+
+    move-result-object v0
+
+    invoke-interface {v0, p2, p3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    :lite1_device_id_fallback_return
+"""
+method = method.replace(return_instruction, fallback + return_instruction, 1)
+device_id_content = (
+    device_id_content[:method_start]
+    + method
+    + device_id_content[method_end:]
+)
+with open(device_id_path, "w", encoding="utf-8") as handle:
+    handle.write(device_id_content)
+
+# Fail early if the exact key-only fallback is not present in the generated Smali.
+with open(device_id_path, encoding="utf-8") as handle:
+    verify_method = handle.read().split(method_start_token, 1)[1].split(".end method", 1)[0]
+required_device_id_patch = (
+    'const-string v1, "device_id"',
+    'const-string p1, "com.facebook.lite"',
+    '->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;',
+    ':lite1_device_id_fallback_return',
+)
+if not all(token in verify_method for token in required_device_id_patch):
+    raise SystemExit("A0k device_id fallback verification failed")
+print(f"Patched and verified device_id-only legacy preference fallback: {device_id_path}")
+
 replacement_counts = {old: 0 for old in provider_replacements}
 for path in smali_files:
     with open(path, encoding="utf-8") as handle:
