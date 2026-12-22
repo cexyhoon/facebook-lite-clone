@@ -2,6 +2,12 @@ name: Build Lite1 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      debuggable:
+        description: "Build a temporary debuggable APK for app_modules diagnostics"
+        required: true
+        type: boolean
+        default: true
   pull_request:
     branches: [main, fix/msys-split-aware-build]
     paths:
@@ -155,6 +161,8 @@ jobs:
           PY
 
       - name: Decode, patch and customize Lite1
+        env:
+          LITE1_DEBUGGABLE: ${{ inputs.debuggable && '1' || '0' }}
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
@@ -202,6 +210,10 @@ jobs:
           expected_package = "com.cexyhoon.facebooklite1"
           if root.get("package") != expected_package:
               raise SystemExit(f"Wrong package name: {root.get('package')}")
+          expected_debuggable = "${{ inputs.debuggable && 'true' || 'false' }}"
+          actual_debuggable = root.get(android + "debuggable", "false").lower()
+          if actual_debuggable != expected_debuggable:
+              raise SystemExit(f"Wrong debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
 
           collisions = []
           for node in root.iter():
