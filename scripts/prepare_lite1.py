@@ -168,7 +168,7 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
 
     # Obfuscated classes may be assigned to a different DEX after Superpack
     # reconstruction. Resolve by basename across every decoded Smali tree.
-    for basename in ("6NC.smali", "02W.smali", "04G.smali", "04F.smali", "041.smali", "05I.smali", "0Cf.smali", "0CV.smali"):
+    for basename in ("6NC.smali", "02W.smali", "010.smali", "04g.smali", "04G.smali", "04F.smali", "041.smali", "05I.smali", "0Cf.smali", "0CV.smali"):
         matches = glob.glob(os.path.join(ROOT, "smali*", "**", basename), recursive=True)
         for path in matches:
             diagnostic.write(f"\\n\\n===== FULL FILE: {path} =====\\n")
