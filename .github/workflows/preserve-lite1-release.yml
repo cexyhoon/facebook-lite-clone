@@ -1,0 +1,44 @@
+name: Preserve working Lite1 release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the exact known-good Lite1 Actions artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ github.repository }}
+          run-id: 51013757703
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: Lite1-APK-ARM64
+          path: release-assets
+
+      - name: Verify the downloaded APK exists
+        run: |
+          test -s release-assets/Lite1.apk
+          sha256sum release-assets/Lite1.apk
+
+      - name: Publish immutable Lite1 baseline release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lite1-v542.0.0.7.103
+          name: Lite1 — Stable working baseline (Facebook Lite 542)
+          body: |
+            Exact APK artifact from the known-good Lite1 build.
+
+            Original successful workflow run: https://github.com/cexyhoon/facebook-lite-clone/actions/runs/51013757703
+            Package: com.cexyhoon.facebooklite1
+            Source: Facebook Lite 542.0.0.7.103
+            Architecture: ARM64-v8a
+
+            This release preserves the existing APK; it is not rebuilt.
+          files: release-assets/Lite1.apk
+          fail_on_unmatched_files: true
+          make_latest: true
