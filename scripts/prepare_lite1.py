@@ -220,7 +220,7 @@ if '"com.facebook.lite"' in fcm_service:
 
 # Verified against the Android 13 crash at FirebaseMessagingService.A04(:1144).
 # Android 12+ requires explicit PendingIntent mutability flags.
-# Add FLAG_IMMUTABLE (0x04000000) while retaining FLAG_UPDATE_CURRENT.
+# Keep the existing FLAG_ONE_SHOT (0x40000000) and add FLAG_IMMUTABLE (0x04000000).
 smali_lines = fcm_service.splitlines()
 patched_activity = 0
 patched_action_broadcast = 0
@@ -251,8 +251,8 @@ if patched_action_broadcast != 1:
         "Expected one notification action PendingIntent flag; "
         f"patched {patched_action_broadcast}"
     )
-fcm_service = "\\n".join(smali_lines) + "\\n"
-print("Patched Firebase PendingIntent flags: FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE")
+fcm_service = "\n".join(smali_lines) + "\n"
+print("Patched Firebase PendingIntent flags: FLAG_ONE_SHOT | FLAG_IMMUTABLE")
 
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
     handle.write(fcm_service)
