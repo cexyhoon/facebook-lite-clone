@@ -225,7 +225,7 @@ pending_intent_patches = [
     (
         re.compile(
             r'(?m)(^    const/high16 v13, )0x40000000(.*?^    invoke-static '
-            r'\\{v7, v0, v14, v13\\}, Landroid/app/PendingIntent;->getActivity\\(',
+            r'\{v7, v0, v14, v13\}, Landroid/app/PendingIntent;->getActivity\(',
             re.S,
         ),
         "notification tap PendingIntent",
@@ -233,22 +233,22 @@ pending_intent_patches = [
     (
         re.compile(
             r'(?m)(^    const/high16 v0, )0x40000000(.*?^    invoke-static '
-            r'\\{v7, v11, v1, v0\\}, Landroid/app/PendingIntent;->getBroadcast\\(',
+            r'\{v7, v11, v1, v0\}, Landroid/app/PendingIntent;->getBroadcast\(',
             re.S,
         ),
         "notification broadcast PendingIntent",
     ),
 ]
 for pattern, description in pending_intent_patches:
-    fcm_service, count = pattern.subn(r'\\g<1>0x44000000\\g<2>', fcm_service, count=1)
+    fcm_service, count = pattern.subn(r'\g<1>0x44000000\g<2>', fcm_service, count=1)
     if count != 1:
         raise SystemExit(f"Expected exactly one {description} flag site; found {count}")
 
 if "PendingIntent;->getActivity(" not in fcm_service or "PendingIntent;->getBroadcast(" not in fcm_service:
     raise SystemExit("Expected Firebase PendingIntent creation sites are missing")
-if not re.search(r'const/high16 v13, 0x44000000.*?PendingIntent;->getActivity\\(', fcm_service, re.S):
+if not re.search(r'const/high16 v13, 0x44000000.*?PendingIntent;->getActivity\(', fcm_service, re.S):
     raise SystemExit("FLAG_IMMUTABLE verification failed for notification tap PendingIntent")
-if not re.search(r'const/high16 v0, 0x44000000.*?PendingIntent;->getBroadcast\\(', fcm_service, re.S):
+if not re.search(r'const/high16 v0, 0x44000000.*?PendingIntent;->getBroadcast\(', fcm_service, re.S):
     raise SystemExit("FLAG_IMMUTABLE verification failed for notification broadcast PendingIntent")
 print("Patched Firebase PendingIntent flags: FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE")
 
