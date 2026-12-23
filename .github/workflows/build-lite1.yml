@@ -1,4 +1,4 @@
-name: Build Lite2-Lite9-Lite0 APKs
+name: Build Lite1 FCM Test APK
 
 on:
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [2, 3, 4, 5, 6, 7, 8, 9, 0]
+        variant: [1]
     env:
       LITE_VARIANT: ${{ matrix.variant }}
       APP_PACKAGE: com.cexyhoon.facebooklite${{ matrix.variant }}
@@ -306,7 +306,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Lite APK release
-        if: github.event_name != 'pull_request' && inputs.debuggable != true
+        if: github.event_name != 'pull_request' && inputs.debuggable != true && github.ref != 'refs/heads/test/lite1-fcm-notifications'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: lite${{ matrix.variant }}-v542.0.0.7.103
