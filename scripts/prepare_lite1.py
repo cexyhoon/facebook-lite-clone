@@ -2,6 +2,7 @@
 import glob
 import json
 import os
+import re
 import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
@@ -171,15 +172,34 @@ if len(fcm_service_paths) != 1:
 fcm_service_path = fcm_service_paths[0]
 with open(fcm_service_path, encoding="utf-8") as handle:
     fcm_service = handle.read()
-old_registration = """    const-string v0, "fcm_registration_id"
-
-    invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V
-
-    const/4 v1, 0x0
-
-    const/4 v0, 0x0
-
-    invoke-static {v3, v1, v0}, LX/0Q4;->A01(Landroid/content/Context;Ljava/lang/String;Z)V"""
+registration_pattern = re.compile(
+    r'(?ms)^    const-string v0, "fcm_registration_id"\\n'
+    r'.*?^    invoke-static \\{v3, v1, v0\\}, LX/0Q4;->A01'
+    r'\\(Landroid/content/Context;Ljava/lang/String;Z\\)V$'
+)
+registration_matches = list(registration_pattern.finditer(fcm_service))
+if len(registration_matches) != 1:
+    # Emit bounded, non-secret Smali context so the next patch can be based on
+    # the exact decoded SDK instructions rather than guessed register names.
+    lines = fcm_service.splitlines()
+    needles = ("fcm_registration_id", "LX/0Q4;->A01", "LX/0DX;->A0X", "LiteFirebaseMessagingService")
+    hits = [i for i, line in enumerate(lines) if any(token in line for token in needles)]
+    diagnostic_path = os.path.join("provider-diagnostics", "fcm-smali-context.txt")
+    os.makedirs(os.path.dirname(diagnostic_path), exist_ok=True)
+    with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
+        diagnostic.write("FirebaseMessagingService path: " + fcm_service_path + "\\n")
+        diagnostic.write("Registration block occurrences: " + str(len(registration_matches)) + "\\n")
+        diagnostic.write("Relevant line numbers: " + ", ".join(str(i + 1) for i in hits) + "\\n")
+        if hits:
+            hit = hits[0]
+            first, last = max(0, hit - 20), min(len(lines), hit + 50)
+            diagnostic.write(f"\\n===== lines {first + 1}-{last} =====\\n")
+            for index in range(first, last):
+                diagnostic.write(f"{index + 1:5}: {lines[index]}\\n")
+    raise SystemExit(
+        "Firebase token registration block did not match exactly once; "
+        "wrote bounded Smali context to " + diagnostic_path
+    )
 new_registration = """    const-string v0, "fcm_registration_id"
 
     invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V
@@ -187,32 +207,10 @@ new_registration = """    const-string v0, "fcm_registration_id"
     const-string v0, "Lite1FCM"
 
     invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I"""
-if fcm_service.count(old_registration) != 1:
-    # Emit bounded, non-secret Smali context so the next patch can be based on
-    # the exact decoded SDK instructions rather than guessed register names.
-    lines = fcm_service.splitlines()
-    needles = ("fcm_registration_id", "LX/0Q4;->A01", "LX/0DX;->A0X", "LiteFirebaseMessagingService", "Ljava/lang/String;")
-    hits = [i for i, line in enumerate(lines) if any(token in line for token in needles[:4])]
-    diagnostic_path = os.path.join("provider-diagnostics", "fcm-smali-context.txt")
-    os.makedirs(os.path.dirname(diagnostic_path), exist_ok=True)
-    with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
-        diagnostic.write("FirebaseMessagingService path: " + fcm_service_path + "\\n")
-        diagnostic.write("Exact expected block occurrences: " + str(fcm_service.count(old_registration)) + "\\n")
-        diagnostic.write("Relevant line numbers: " + ", ".join(str(i + 1) for i in hits) + "\\n")
-        written = set()
-        for hit in hits:
-            start, end = max(0, hit - 18), min(len(lines), hit + 32)
-            if any(n in written for n in range(start, end)):
-                continue
-            written.update(range(start, end))
-            diagnostic.write(f"\\n===== lines {start + 1}-{end} =====\\n")
-            for index in range(start, end):
-                diagnostic.write(f"{index + 1:5}: {lines[index]}\\n")
-    raise SystemExit(
-        "Firebase token registration block did not match exactly once; "
-        "wrote bounded Smali context to " + diagnostic_path
-    )
-fcm_service = fcm_service.replace(old_registration, new_registration, 1)
+match = registration_matches[0]
+fcm_service = fcm_service[:match.start()] + new_registration + fcm_service[match.end():]
+print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
+
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
     handle.write(fcm_service)
 print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
