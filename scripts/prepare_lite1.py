@@ -201,7 +201,7 @@ if fcm_service.count(old_registration) != 1:
         diagnostic.write("Relevant line numbers: " + ", ".join(str(i + 1) for i in hits) + "\\n")
         written = set()
         for hit in hits:
-            start, end = max(0, hit - 12), min(len(lines), hit + 16)
+            start, end = max(0, hit - 18), min(len(lines), hit + 32)
             if any(n in written for n in range(start, end)):
                 continue
             written.update(range(start, end))
