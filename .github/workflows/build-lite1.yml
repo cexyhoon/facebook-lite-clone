@@ -39,6 +39,21 @@ jobs:
       - name: Checkout Lite1 repository
         uses: actions/checkout@v7
 
+      - name: Validate Lite1 FCM test inputs
+        run: |
+          python3 -m py_compile scripts/prepare_lite1.py
+          python3 -m json.tool firebase/lite1/google-services.json >/dev/null
+          python3 - <<'PY'
+          import json
+          with open("firebase/lite1/google-services.json", encoding="utf-8") as handle:
+              config = json.load(handle)
+          client = config["client"][0]
+          package = client["client_info"]["android_client_info"]["package_name"]
+          if package != "com.cexyhoon.facebooklite1":
+              raise SystemExit(f"Wrong Firebase package: {package}")
+          print("Validated Firebase client package:", package)
+          PY
+
       - name: Checkout pinned Superpack decoder
         uses: actions/checkout@v7
         with:
