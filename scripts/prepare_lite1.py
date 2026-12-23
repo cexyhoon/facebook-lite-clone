@@ -218,6 +218,7 @@ fcm_service = fcm_service.replace('"com.facebook.lite"', f'"{NEW}"')
 if '"com.facebook.lite"' in fcm_service:
     raise SystemExit("Original package reference remains in FirebaseMessagingService")
 
+# Verified against the Android 13 crash at FirebaseMessagingService.A04(:1144).
 # Android 12+ requires explicit PendingIntent mutability flags.
 # Add FLAG_IMMUTABLE (0x04000000) while retaining FLAG_UPDATE_CURRENT.
 smali_lines = fcm_service.splitlines()
