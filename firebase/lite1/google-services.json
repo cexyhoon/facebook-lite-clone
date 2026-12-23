@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "238825822997",
+    "project_id": "cexyhoon",
+    "storage_bucket": "cexyhoon.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:238825822997:android:fc239e3eea409fe291271c",
+        "android_client_info": {
+          "package_name": "com.cexyhoon.facebooklite1"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyAsTfNMfUZURju17UbAQt3rrkPrMIixMR0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
