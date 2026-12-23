@@ -219,39 +219,38 @@ if '"com.facebook.lite"' in fcm_service:
     raise SystemExit("Original package reference remains in FirebaseMessagingService")
 
 # Android 12+ requires explicit PendingIntent mutability flags.
-# Keep FLAG_UPDATE_CURRENT and add FLAG_IMMUTABLE (0x04000000).
-# These constants feed the tap getActivity and both notification getBroadcast calls.
-old_activity_flag = "    const/high16 v13, 0x40000000    # 2.0f"
-new_activity_flag = "    const/high16 v13, 0x44000000    # 2.0f"
-if fcm_service.count(old_activity_flag) != 1:
+# Add FLAG_IMMUTABLE (0x04000000) while retaining FLAG_UPDATE_CURRENT.
+smali_lines = fcm_service.splitlines()
+patched_activity = 0
+patched_action_broadcast = 0
+for index, line in enumerate(smali_lines):
+    if "Landroid/app/PendingIntent;->getActivity(" in line and "{v7, v0, v14, v13}" in line:
+        for flag_index in range(index - 1, -1, -1):
+            if "const/high16 v13, 0x40000000" in smali_lines[flag_index]:
+                smali_lines[flag_index] = smali_lines[flag_index].replace(
+                    "0x40000000", "0x44000000", 1
+                )
+                patched_activity += 1
+                break
+    if "Landroid/app/PendingIntent;->getBroadcast(" in line and "{v7, v11, v1, v0}" in line:
+        for flag_index in range(index - 1, -1, -1):
+            if "const/high16 v0, 0x40000000" in smali_lines[flag_index]:
+                smali_lines[flag_index] = smali_lines[flag_index].replace(
+                    "0x40000000", "0x44000000", 1
+                )
+                patched_action_broadcast += 1
+                break
+
+if patched_activity != 1:
     raise SystemExit(
-        "Expected exactly one notification tap/broadcast PendingIntent flag; "
-        f"found {fcm_service.count(old_activity_flag)}"
+        f"Expected one notification tap PendingIntent flag; patched {patched_activity}"
     )
-fcm_service = fcm_service.replace(old_activity_flag, new_activity_flag, 1)
-
-old_broadcast_flag = "    const/high16 v0, 0x40000000    # 2.0f"
-new_broadcast_flag = "    const/high16 v0, 0x44000000    # 2.0f"
-if fcm_service.count(old_broadcast_flag) < 1:
-    raise SystemExit("Notification broadcast PendingIntent flag was not found")
-# The notification action PendingIntent flag is the last matching v0 constant
-# immediately before the line-1327 getBroadcast call.
-target = (
-    old_broadcast_flag
-    + "\\n\\n    .line 1326\\n\\n    .line 1327\\n"
-)
-if fcm_service.count(target) != 1:
-    raise SystemExit("Expected unique notification action PendingIntent flag block")
-fcm_service = fcm_service.replace(
-    target,
-    target.replace(old_broadcast_flag, new_broadcast_flag, 1),
-    1,
-)
-
-if "const/high16 v13, 0x44000000" not in fcm_service:
-    raise SystemExit("FLAG_IMMUTABLE missing for notification tap PendingIntent")
-if target.replace(old_broadcast_flag, new_broadcast_flag, 1) not in fcm_service:
-    raise SystemExit("FLAG_IMMUTABLE missing for notification action PendingIntent")
+if patched_action_broadcast != 1:
+    raise SystemExit(
+        "Expected one notification action PendingIntent flag; "
+        f"patched {patched_action_broadcast}"
+    )
+fcm_service = "\\n".join(smali_lines) + "\\n"
 print("Patched Firebase PendingIntent flags: FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE")
 
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
