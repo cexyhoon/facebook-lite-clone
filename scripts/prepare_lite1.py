@@ -173,9 +173,9 @@ fcm_service_path = fcm_service_paths[0]
 with open(fcm_service_path, encoding="utf-8") as handle:
     fcm_service = handle.read()
 registration_pattern = re.compile(
-    r'(?ms)^    const-string v0, "fcm_registration_id"\\n'
-    r'.*?^    invoke-static \\{v3, v1, v0\\}, LX/0Q4;->A01'
-    r'\\(Landroid/content/Context;Ljava/lang/String;Z\\)V$'
+    r'(?ms)^    const-string v0, "fcm_registration_id"\n'
+    r'.*?^    invoke-static \{v3, v1, v0\}, LX/0Q4;->A01'
+    r'\(Landroid/content/Context;Ljava/lang/String;Z\)V$'
 )
 registration_matches = list(registration_pattern.finditer(fcm_service))
 if len(registration_matches) != 1:
@@ -187,15 +187,15 @@ if len(registration_matches) != 1:
     diagnostic_path = os.path.join("provider-diagnostics", "fcm-smali-context.txt")
     os.makedirs(os.path.dirname(diagnostic_path), exist_ok=True)
     with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
-        diagnostic.write("FirebaseMessagingService path: " + fcm_service_path + "\\n")
-        diagnostic.write("Registration block occurrences: " + str(len(registration_matches)) + "\\n")
-        diagnostic.write("Relevant line numbers: " + ", ".join(str(i + 1) for i in hits) + "\\n")
+        diagnostic.write("FirebaseMessagingService path: " + fcm_service_path + "\n")
+        diagnostic.write("Registration block occurrences: " + str(len(registration_matches)) + "\n")
+        diagnostic.write("Relevant line numbers: " + ", ".join(str(i + 1) for i in hits) + "\n")
         if hits:
             hit = hits[0]
             first, last = max(0, hit - 20), min(len(lines), hit + 50)
-            diagnostic.write(f"\\n===== lines {first + 1}-{last} =====\\n")
+            diagnostic.write(f"\n===== lines {first + 1}-{last} =====\n")
             for index in range(first, last):
-                diagnostic.write(f"{index + 1:5}: {lines[index]}\\n")
+                diagnostic.write(f"{index + 1:5}: {lines[index]}\n")
     raise SystemExit(
         "Firebase token registration block did not match exactly once; "
         "wrote bounded Smali context to " + diagnostic_path
@@ -209,8 +209,6 @@ new_registration = """    const-string v0, "fcm_registration_id"
     invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I"""
 match = registration_matches[0]
 fcm_service = fcm_service[:match.start()] + new_registration + fcm_service[match.end():]
-print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
-
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
     handle.write(fcm_service)
 print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
