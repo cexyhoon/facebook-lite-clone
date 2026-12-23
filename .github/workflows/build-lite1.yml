@@ -15,7 +15,7 @@ on:
       - "scripts/prepare_lite1.py"
       - ".github/workflows/build-lite1.yml"
   push:
-    branches: [main, fix/msys-split-aware-build]
+    branches: [main, fix/msys-split-aware-build, 'test/lite1-fcm-notification-path-fix']
     paths:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_lite1.py"
