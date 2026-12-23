@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       debuggable:
-        description: "Build a temporary debuggable APK for app_modules diagnostics"
+        description: "Build a debuggable Lite1 APK for FCM token and notification testing"
         required: true
         type: boolean
-        default: false
+        default: true
   pull_request:
     branches: [main, fix/msys-split-aware-build, feature/lite2-lite0-multi-apk]
     paths:
