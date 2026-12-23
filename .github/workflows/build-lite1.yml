@@ -310,13 +310,12 @@ jobs:
           print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
           PY
           aapt dump badging Lite1.apk | head -3
-          cp Lite1.apk "Lite${LITE_VARIANT}.apk"
 
       - name: Upload Lite APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Lite${{ matrix.variant }}-APK-ARM64
-          path: Lite${{ matrix.variant }}.apk
+          path: Lite1.apk
           if-no-files-found: error
           retention-days: 30
 
