@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import glob
+import json
 import os
 import xml.etree.ElementTree as ET
 
@@ -107,6 +108,94 @@ smali_files = []
 for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
     if os.path.isdir(smali_root):
         smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
+
+# Lite1 uses its own Firebase project for independent FCM delivery.
+# The Android client config is public by design; never place Admin SDK credentials here.
+firebase_config_path = os.path.join("firebase", "lite1", "google-services.json")
+with open(firebase_config_path, encoding="utf-8") as handle:
+    firebase_config = json.load(handle)
+project_info = firebase_config.get("project_info", {})
+clients = firebase_config.get("client", [])
+client = next(
+    (
+        item for item in clients
+        if item.get("client_info", {}).get("android_client_info", {}).get("package_name") == NEW
+    ),
+    None,
+)
+if client is None:
+    raise SystemExit(f"Firebase config has no Android client for {NEW}")
+api_keys = client.get("api_key", [])
+if not api_keys or not api_keys[0].get("current_key"):
+    raise SystemExit("Firebase config is missing the Android API key")
+firebase_values = {
+    "google_api_key": api_keys[0]["current_key"],
+    "google_app_id": client.get("client_info", {}).get("mobilesdk_app_id", ""),
+    "gcm_defaultSenderId": str(project_info.get("project_number", "")),
+    "project_id": project_info.get("project_id", ""),
+    "google_storage_bucket": project_info.get("storage_bucket", ""),
+}
+missing_firebase_values = [name for name, value in firebase_values.items() if not value]
+if missing_firebase_values:
+    raise SystemExit("Firebase config is missing required values: " + ", ".join(missing_firebase_values))
+firebase_strings_path = os.path.join(ROOT, "res", "values", "strings.xml")
+if not os.path.isfile(firebase_strings_path):
+    raise SystemExit(f"Missing Android string resources: {firebase_strings_path}")
+firebase_tree = ET.parse(firebase_strings_path)
+firebase_root = firebase_tree.getroot()
+existing_firebase_strings = {
+    node.get("name"): node
+    for node in firebase_root.findall("string")
+    if node.get("name")
+}
+for name, value in firebase_values.items():
+    node = existing_firebase_strings.get(name)
+    if node is None:
+        node = ET.SubElement(firebase_root, "string", {"name": name})
+    node.text = value
+firebase_tree.write(firebase_strings_path, encoding="utf-8", xml_declaration=True)
+print("Applied Lite1 Firebase project resources: " + ", ".join(firebase_values))
+
+# The stock Lite FirebaseMessagingService registers its FCM token with Meta's
+# private endpoint. For this isolated test, retain the local token preference,
+# log the token for Firebase Console testing, and do not forward it to Meta.
+fcm_service_paths = [
+    path for path in smali_files
+    if path.endswith("/com/google/firebase/messaging/FirebaseMessagingService.smali")
+]
+if len(fcm_service_paths) != 1:
+    raise SystemExit(
+        "Expected exactly one FirebaseMessagingService.smali; "
+        f"found {len(fcm_service_paths)}: {fcm_service_paths}"
+    )
+fcm_service_path = fcm_service_paths[0]
+with open(fcm_service_path, encoding="utf-8") as handle:
+    fcm_service = handle.read()
+old_registration = """    const-string v0, "fcm_registration_id"
+
+    invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V
+
+    const/4 v1, 0x0
+
+    const/4 v0, 0x0
+
+    invoke-static {v3, v1, v0}, LX/0Q4;->A01(Landroid/content/Context;Ljava/lang/String;Z)V"""
+new_registration = """    const-string v0, "fcm_registration_id"
+
+    invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V
+
+    const-string v0, "Lite1FCM"
+
+    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I"""
+if fcm_service.count(old_registration) != 1:
+    raise SystemExit(
+        "Firebase token registration block did not match exactly once; "
+        "refusing to alter unknown Firebase SDK code"
+    )
+fcm_service = fcm_service.replace(old_registration, new_registration, 1)
+with open(fcm_service_path, "w", encoding="utf-8") as handle:
+    handle.write(fcm_service)
+print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
 
 # MSYS reads device_id from the clone package's preference file through
 # 0DX.A0H(). FbLitePhoneIdStore still writes it to the legacy
