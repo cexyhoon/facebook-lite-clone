@@ -135,6 +135,7 @@ firebase_values = {
     "gcm_defaultSenderId": str(project_info.get("project_number", "")),
     "project_id": project_info.get("project_id", ""),
     "google_storage_bucket": project_info.get("storage_bucket", ""),
+    "fcm_fallback_notification_channel_label": "Notifications",
 }
 missing_firebase_values = [name for name, value in firebase_values.items() if not value]
 if missing_firebase_values:
@@ -157,9 +158,8 @@ for name, value in firebase_values.items():
 firebase_tree.write(firebase_strings_path, encoding="utf-8", xml_declaration=True)
 print("Applied Lite1 Firebase project resources: " + ", ".join(firebase_values))
 
-# The stock Lite FirebaseMessagingService registers its FCM token with Meta's
-# private endpoint. For this isolated test, retain the local token preference,
-# log the token for Firebase Console testing, and do not forward it to Meta.
+# Keep FCM registration local to Lite1 for this independent test. Never log
+# or forward the registration token to Meta or expose it in build diagnostics.
 fcm_service_paths = [
     path for path in smali_files
     if path.endswith("/com/google/firebase/messaging/FirebaseMessagingService.smali")
@@ -202,16 +202,28 @@ if len(registration_matches) != 1:
     )
 new_registration = """    const-string v0, "fcm_registration_id"
 
-    invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V
-
-    const-string v0, "Lite1FCM"
-
-    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I"""
+    invoke-static {v0, v1}, LX/0DX;->A0X(Ljava/lang/String;Ljava/lang/String;)V"""
 match = registration_matches[0]
 fcm_service = fcm_service[:match.start()] + new_registration + fcm_service[match.end():]
+
+# Firebase's standard notification renderer uses the original package name for
+# resource lookups and notification intents. Retarget those references to Lite1.
+package_reference_count = fcm_service.count('"com.facebook.lite"')
+if package_reference_count < 5:
+    raise SystemExit(
+        "Expected multiple original-package references in FirebaseMessagingService; "
+        f"found {package_reference_count}"
+    )
+fcm_service = fcm_service.replace('"com.facebook.lite"', f'"{NEW}"')
+if '"com.facebook.lite"' in fcm_service:
+    raise SystemExit("Original package reference remains in FirebaseMessagingService")
+
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
     handle.write(fcm_service)
-print(f"Patched Lite1 FCM token handling in {fcm_service_path}")
+print(
+    f"Patched Lite1 FCM token handling and {package_reference_count} "
+    f"notification package references in {fcm_service_path}"
+)
 
 # MSYS reads device_id from the clone package's preference file through
 # 0DX.A0H(). FbLitePhoneIdStore still writes it to the legacy
