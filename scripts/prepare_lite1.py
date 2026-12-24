@@ -140,7 +140,7 @@ with open(application_smali_path, encoding="utf-8") as handle:
     application_smali = handle.read()
 
 on_create_pattern = re.compile(
-    r"(?ms)^[ \\t]*\\.method[ \\t]+[^\\n]*\\bonCreate\\(\\)V\\n(?P<body>.*?)(?=^[ \\t]*\\.end method)"
+    r"(?ms)^[ \t]*\.method[ \t]+[^\n]*\bonCreate\(\)V\n(?P<body>.*?)(?=^[ \t]*\.end method)"
 )
 on_create_matches = list(on_create_pattern.finditer(application_smali))
 if len(on_create_matches) != 1:
