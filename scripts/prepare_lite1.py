@@ -311,6 +311,82 @@ if patched_action_broadcast != 1:
         f"patched {patched_action_broadcast}"
     )
 fcm_service = "\n".join(smali_lines) + "\n"
+
+# Add privacy-safe runtime breadcrumbs around the existing FCM payload and
+# notification paths. These log only fixed marker strings; never tokens,
+# message bodies, sender IDs, or notification text.
+def inject_method_markers(path_suffix, method_signature, expected_locals, new_locals, markers):
+    candidates = [path for path in smali_files if path.endswith(path_suffix)]
+    if len(candidates) != 1:
+        raise SystemExit(
+            f"Expected exactly one {path_suffix}; found {len(candidates)}: {candidates}"
+        )
+    path = candidates[0]
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    start = source.find(method_signature)
+    if start < 0 or source.find(method_signature, start + 1) >= 0:
+        raise SystemExit(f"Expected exactly one method {method_signature} in {path}")
+    end = source.find(".end method", start)
+    if end < 0:
+        raise SystemExit(f"Could not find end of {method_signature}")
+    method = source[start:end]
+    if "Lite1FCMDiag" in method:
+        raise SystemExit(f"FCM diagnostic markers already exist in {path}")
+    locals_line = f".locals {expected_locals}"
+    if method.count(locals_line) != 1:
+        raise SystemExit(
+            f"Expected one {locals_line} in {method_signature}; "
+            f"found {method.count(locals_line)}"
+        )
+    method = method.replace(locals_line, f".locals {new_locals}", 1)
+    for needle, insertion in markers:
+        if method.count(needle) != 1:
+            raise SystemExit(
+                f"Expected one marker anchor in {method_signature}: {needle!r}; "
+                f"found {method.count(needle)}"
+            )
+        method = method.replace(needle, needle + "\\n" + insertion, 1)
+    source = source[:start] + method + source[end:]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(source)
+    print(f"Added privacy-safe FCM runtime markers to {path}")
+
+def log_marker(tag_reg, message_reg, message):
+    return (
+        f'    const-string {tag_reg}, "Lite1FCMDiag"\\n'
+        f'    const-string {message_reg}, "{message}"\\n'
+        f'    invoke-static {{{tag_reg}, {message_reg}}, '
+        'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
+    )
+
+inject_method_markers(
+    "/X/1ii.smali",
+    ".method public static A01(LX/1hJ;)Ljava/lang/Integer;",
+    29,
+    31,
+    [
+        (".locals 31", log_marker("v29", "v30", "dispatch_enter")),
+        (
+            "sget-boolean v0, LX/0hO;->A01:Z",
+            log_marker("v29", "v30", "push_gate_evaluated"),
+        ),
+        (
+            "move-result-object v2\\n\\n    .line 330",
+            log_marker("v29", "v30", "payload_parser_returned"),
+        ),
+    ],
+)
+inject_method_markers(
+    "/X/0m5.smali",
+    ".method public static A08(Landroid/app/Notification;Landroid/app/NotificationManager;Landroid/content/Context;Landroid/content/Intent;LX/1Ms;Ljava/lang/String;)Ljava/lang/Integer;",
+    10,
+    12,
+    [
+        (".locals 12", log_marker("v10", "v11", "notify_helper_enter")),
+    ],
+)
+
 print("Patched Firebase PendingIntent flags: FLAG_ONE_SHOT | FLAG_IMMUTABLE")
 
 with open(fcm_service_path, "w", encoding="utf-8") as handle:
