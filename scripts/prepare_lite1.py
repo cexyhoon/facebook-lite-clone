@@ -356,7 +356,7 @@ def log_marker(tag_reg, message_reg, message):
     return (
         f'    const-string {tag_reg}, "Lite1FCMDiag"\n'
         f'    const-string {message_reg}, "{message}"\n'
-        f'    invoke-static {{{tag_reg}, {message_reg}}, '
+        f'    invoke-static {{{tag_reg}, {message_reg}}}, '
         'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
     )
 
