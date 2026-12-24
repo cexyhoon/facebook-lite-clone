@@ -110,6 +110,65 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
     if os.path.isdir(smali_root):
         smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
 
+# Initialize Lite1's Firebase default app synchronously during Application.onCreate.
+# The normal app-create callback can be deferred; FCM may start before it runs.
+firebase_helper_paths = [
+    path for path in smali_files
+    if path.endswith("/X/2dS.smali")
+]
+if len(firebase_helper_paths) != 1:
+    raise SystemExit(
+        "Expected exactly one X/2dS.smali Firebase initializer; "
+        f"found {len(firebase_helper_paths)}: {firebase_helper_paths}"
+    )
+with open(firebase_helper_paths[0], encoding="utf-8") as handle:
+    firebase_helper = handle.read()
+if "A01(Landroid/content/Context;)V" not in firebase_helper:
+    raise SystemExit("X/2dS.smali does not contain the expected Firebase initializer")
+
+application_smali_paths = [
+    path for path in smali_files
+    if path.endswith("/com/facebook/lite/ClientApplicationSplittedShell.smali")
+]
+if len(application_smali_paths) != 1:
+    raise SystemExit(
+        "Expected exactly one ClientApplicationSplittedShell.smali; "
+        f"found {len(application_smali_paths)}: {application_smali_paths}"
+    )
+application_smali_path = application_smali_paths[0]
+with open(application_smali_path, encoding="utf-8") as handle:
+    application_smali = handle.read()
+
+on_create_pattern = re.compile(
+    r"(?ms)^\\.method public final onCreate\\(\\)V\\n(?P<body>.*?)(?=^\\.end method)"
+)
+on_create_matches = list(on_create_pattern.finditer(application_smali))
+if len(on_create_matches) != 1:
+    raise SystemExit(
+        "Expected exactly one Application.onCreate()V method; "
+        f"found {len(on_create_matches)}"
+    )
+on_create = on_create_matches[0]
+on_create_body = on_create.group("body")
+firebase_init_call = "    invoke-static {p0}, LX/2dS;->A01(Landroid/content/Context;)V"
+super_call = "    invoke-super {p0}, Landroid/app/Application;->onCreate()V"
+if firebase_init_call not in on_create_body:
+    if on_create_body.count(super_call) != 1:
+        raise SystemExit("Could not uniquely locate Application.onCreate() super call")
+    patched_body = on_create_body.replace(
+        super_call, super_call + "\\n\\n" + firebase_init_call, 1
+    )
+    application_smali = (
+        application_smali[:on_create.start("body")]
+        + patched_body
+        + application_smali[on_create.end("body"):]
+    )
+    with open(application_smali_path, "w", encoding="utf-8") as handle:
+        handle.write(application_smali)
+    print("Added synchronous Firebase initialization to Application.onCreate().")
+else:
+    print("Synchronous Firebase initialization is already present.")
+
 # Lite1 uses its own Firebase project for independent FCM delivery.
 # The Android client config is public by design; never place Admin SDK credentials here.
 firebase_config_path = os.path.join("firebase", "lite1", "google-services.json")
