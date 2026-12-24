@@ -346,7 +346,7 @@ def inject_method_markers(path_suffix, method_signature, expected_locals, new_lo
                 f"Expected one marker anchor in {method_signature}: {needle!r}; "
                 f"found {method.count(needle)}"
             )
-        method = method.replace(needle, needle + "\\n" + insertion, 1)
+        method = method.replace(needle, needle + "\n" + insertion, 1)
     source = source[:start] + method + source[end:]
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(source)
@@ -354,8 +354,8 @@ def inject_method_markers(path_suffix, method_signature, expected_locals, new_lo
 
 def log_marker(tag_reg, message_reg, message):
     return (
-        f'    const-string {tag_reg}, "Lite1FCMDiag"\\n'
-        f'    const-string {message_reg}, "{message}"\\n'
+        f'    const-string {tag_reg}, "Lite1FCMDiag"\n'
+        f'    const-string {message_reg}, "{message}"\n'
         f'    invoke-static {{{tag_reg}, {message_reg}}, '
         'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
     )
@@ -372,7 +372,7 @@ inject_method_markers(
             log_marker("v29", "v30", "push_gate_evaluated"),
         ),
         (
-            "move-result-object v2\\n\\n    .line 330",
+            "move-result-object v2\n\n    .line 332",
             log_marker("v29", "v30", "payload_parser_returned"),
         ),
     ],
@@ -557,17 +557,17 @@ with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
             with open(path, encoding="utf-8") as handle:
                 diagnostic.write(handle.read())
 
-    diagnostic.write("\\nManifest permission declarations and requests:\\n")
+    diagnostic.write("\nManifest permission declarations and requests:\n")
     for node in manifest.iter():
         if node.tag in permission_tags or node.tag in uses_permission_tags:
-            diagnostic.write(f"{node.tag}: {node.get(ANDROID + 'name', '')}\\n")
+            diagnostic.write(f"{node.tag}: {node.get(ANDROID + 'name', '')}\n")
 
     # Obfuscated classes may be assigned to a different DEX after Superpack
     # reconstruction. Resolve by basename across every decoded Smali tree.
     for basename in ("6NC.smali", "02W.smali", "010.smali", "04g.smali", "04G.smali", "04F.smali", "041.smali", "05I.smali", "0Cf.smali", "0CV.smali"):
         matches = glob.glob(os.path.join(ROOT, "smali*", "**", basename), recursive=True)
         for path in matches:
-            diagnostic.write(f"\\n\\n===== FULL FILE: {path} =====\\n")
+            diagnostic.write(f"\n\n===== FULL FILE: {path} =====\n")
             with open(path, encoding="utf-8") as handle:
                 diagnostic.write(handle.read())
 
