@@ -364,26 +364,18 @@ inject_method_markers(
     "/X/1ii.smali",
     ".method public static A01(LX/1hJ;)Ljava/lang/Integer;",
     29,
-    31,
+    29,
     [
-        (".locals 31", log_marker("v29", "v30", "dispatch_enter")),
-        (
-            "sget-boolean v0, LX/0hO;->A01:Z",
-            log_marker("v29", "v30", "push_gate_evaluated"),
-        ),
-        (
-            "move-result-object v2\n\n    .line 332",
-            log_marker("v29", "v30", "payload_parser_returned"),
-        ),
+        (".locals 29", log_marker("v0", "v1", "dispatch_enter")),
     ],
 )
 inject_method_markers(
     "/X/0m5.smali",
     ".method public static A08(Landroid/app/Notification;Landroid/app/NotificationManager;Landroid/content/Context;Landroid/content/Intent;LX/1Ms;Ljava/lang/String;)Ljava/lang/Integer;",
     10,
-    12,
+    10,
     [
-        (".locals 12", log_marker("v10", "v11", "notify_helper_enter")),
+        (".locals 10", log_marker("v0", "v1", "notify_helper_enter")),
     ],
 )
 
