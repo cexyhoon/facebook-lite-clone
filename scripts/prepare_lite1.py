@@ -140,7 +140,7 @@ with open(application_smali_path, encoding="utf-8") as handle:
     application_smali = handle.read()
 
 on_create_pattern = re.compile(
-    r"(?ms)^\\.method public final onCreate\\(\\)V\\n(?P<body>.*?)(?=^\\.end method)"
+    r"(?ms)^\.method public final onCreate\(\)V\n(?P<body>.*?)(?=^\.end method)"
 )
 on_create_matches = list(on_create_pattern.finditer(application_smali))
 if len(on_create_matches) != 1:
@@ -156,7 +156,7 @@ if firebase_init_call not in on_create_body:
     if on_create_body.count(super_call) != 1:
         raise SystemExit("Could not uniquely locate Application.onCreate() super call")
     patched_body = on_create_body.replace(
-        super_call, super_call + "\\n\\n" + firebase_init_call, 1
+        super_call, super_call + "\n\n" + firebase_init_call, 1
     )
     application_smali = (
         application_smali[:on_create.start("body")]
