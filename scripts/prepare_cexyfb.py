@@ -5,11 +5,12 @@ import xml.etree.ElementTree as ET
 
 ROOT = "decoded"
 OLD = "com.facebook.lite"
-VARIANT = os.environ.get("LITE_VARIANT", "1")
-if VARIANT not in {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}:
-    raise SystemExit(f"Unsupported Lite variant: {VARIANT}")
-NEW = os.environ.get("CEXYFB_PACKAGE", f"com.cexyhoon.facebooklite{VARIANT}")
-APP_LABEL = os.environ.get("CEXYFB_LABEL", f"Lite{VARIANT}")
+NEW = os.environ.get("CEXYFB_PACKAGE", "com.cexyhoon.cexyfb")
+APP_LABEL = os.environ.get("CEXYFB_LABEL", "CexyFB")
+if NEW != "com.cexyhoon.cexyfb":
+    raise SystemExit(f"Unexpected CexyFB package name: {NEW}")
+if APP_LABEL != "CexyFB":
+    raise SystemExit(f"Unexpected CexyFB app label: {APP_LABEL}")
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 manifest_path = os.path.join(ROOT, "AndroidManifest.xml")
@@ -146,7 +147,7 @@ if method_end < 0:
 method = device_id_content[method_start:method_end]
 if "Landroid/content/Context;->getSharedPreferences" not in method:
     raise SystemExit("Unexpected A0k implementation; refusing device_id patch")
-if ":lite1_device_id_fallback_return" in method:
+if ":cexyfb_device_id_fallback_return" in method:
     raise SystemExit("A0k device_id fallback patch is already present")
 
 return_instruction = "    return-object v0"
