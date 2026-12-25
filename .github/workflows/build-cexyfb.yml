@@ -13,12 +13,14 @@ on:
     paths:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_cexyfb.py"
+      - "scripts/scan_cexyfb_chat.py"
       - ".github/workflows/build-cexyfb.yml"
   push:
     branches: ['feature/cexyfb-chat-features']
     paths:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_cexyfb.py"
+      - "scripts/scan_cexyfb_chat.py"
       - ".github/workflows/build-cexyfb.yml"
 
 permissions:
@@ -196,6 +198,7 @@ jobs:
           print("Configured Apktool to store resources.arsc without compression.")
           PY
           python3 scripts/prepare_cexyfb.py
+          python3 scripts/scan_cexyfb_chat.py
           ./apktool b --use-aapt2 decoded -o cexyfb-unsigned.apk
 
       - name: Upload provider Smali diagnostics
@@ -206,6 +209,15 @@ jobs:
           path: provider-diagnostics/**
           if-no-files-found: ignore
           retention-days: 3
+
+      - name: Upload chat reconnaissance diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CexyFB-chat-reconnaissance
+          path: chat-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify rebuilt Lite package, DEX layout and native library
         env:
