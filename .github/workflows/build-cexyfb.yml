@@ -12,14 +12,14 @@ on:
     branches: ['feature/cexyfb-chat-features']
     paths:
       - "Lite542-Full-Extract.zip"
-      - "scripts/prepare_lite1.py"
-      - ".github/workflows/build-lite1.yml"
+      - "scripts/prepare_cexyfb.py"
+      - ".github/workflows/build-cexyfb.yml"
   push:
     branches: ['feature/cexyfb-chat-features']
     paths:
       - "Lite542-Full-Extract.zip"
-      - "scripts/prepare_lite1.py"
-      - ".github/workflows/build-lite1.yml"
+      - "scripts/prepare_cexyfb.py"
+      - ".github/workflows/build-cexyfb.yml"
 
 permissions:
   contents: write
@@ -38,7 +38,7 @@ jobs:
       APP_PACKAGE: com.cexyhoon.cexyfb
       APP_NAME: CexyFB
     steps:
-      - name: Checkout Lite1 repository
+      - name: Checkout CexyFB source
         uses: actions/checkout@v7
 
       - name: Checkout pinned Superpack decoder
@@ -72,8 +72,8 @@ jobs:
         run: |
           test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_BASE64"; exit 1; }
           test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_PASSWORD"; exit 1; }
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
-          keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias cexyfb >/dev/null
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > cexyfb-release.keystore
+          keytool -list -keystore cexyfb-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias cexyfb >/dev/null
 
       - name: Reconstruct and validate Lite 542 source APK
         run: |
@@ -196,8 +196,8 @@ jobs:
               raise SystemExit("Failed to configure resources.arsc as uncompressed")
           print("Configured Apktool to store resources.arsc without compression.")
           PY
-          python3 scripts/prepare_lite1.py
-          ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
+          python3 scripts/prepare_cexyfb.py
+          ./apktool b --use-aapt2 decoded -o cexyfb-unsigned.apk
 
       - name: Upload provider Smali diagnostics
         if: always()
@@ -212,12 +212,12 @@ jobs:
         env:
           APP_PACKAGE: ${{ env.APP_PACKAGE }}
         run: |
-          ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
+          ./apktool d --no-src -f cexyfb-unsigned.apk -o verify-cexyfb
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           import zipfile
 
-          root = ET.parse("verify-lite1/AndroidManifest.xml").getroot()
+          root = ET.parse("verify-cexyfb/AndroidManifest.xml").getroot()
           android = "{http://schemas.android.com/apk/res/android}"
           import os
           expected_package = os.environ["APP_PACKAGE"]
@@ -240,7 +240,7 @@ jobs:
           if collisions:
               raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
 
-          with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
+          with zipfile.ZipFile("cexyfb-unsigned.apk") as apk:
               names = set(apk.namelist())
               required = (
                   "classes.dex",
@@ -269,24 +269,24 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.CEXYFB_KEYSTORE_PASSWORD }}
         run: |
-          zipalign -f -v 4 Lite1-unsigned.apk Lite1-aligned.apk
-          zipalign -c -v 4 Lite1-aligned.apk
+          zipalign -f -v 4 cexyfb-unsigned.apk cexyfb-aligned.apk
+          zipalign -c -v 4 cexyfb-aligned.apk
           apksigner sign \
-            --ks lite1-release.keystore \
+            --ks cexyfb-release.keystore \
             --ks-key-alias cexyfb \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
-            --out Lite1.apk Lite1-aligned.apk
-          apksigner verify --verbose Lite1.apk
-          zipalign -c -v 4 Lite1.apk
+            --out cexyfb.apk cexyfb-aligned.apk
+          apksigner verify --verbose cexyfb.apk
+          zipalign -c -v 4 cexyfb.apk
           python3 - <<'PY'
           import zipfile
 
-          with zipfile.ZipFile("Lite1.apk") as apk:
+          with zipfile.ZipFile("cexyfb.apk") as apk:
               resource = apk.getinfo("resources.arsc")
               if resource.compress_type != zipfile.ZIP_STORED:
                   raise SystemExit("Signed APK resources.arsc must remain uncompressed")
-              with open("Lite1.apk", "rb") as handle:
+              with open("cexyfb.apk", "rb") as handle:
                   handle.seek(resource.header_offset)
                   header = handle.read(30)
                   name_len = int.from_bytes(header[26:28], "little")
@@ -296,14 +296,13 @@ jobs:
                       raise SystemExit(f"resources.arsc data is not 4-byte aligned: offset {data_offset}")
           print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
           PY
-          aapt dump badging Lite1.apk | head -3
-          cp Lite1.apk "Lite${LITE_VARIANT}.apk"
+          aapt dump badging cexyfb.apk | head -3
 
-      - name: Upload Lite APK artifact
+      - name: Upload CexyFB APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Lite${{ matrix.variant }}-APK-ARM64
-          path: Lite${{ matrix.variant }}.apk
+          name: CexyFB-APK-ARM64
+          path: cexyfb.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -318,6 +317,6 @@ jobs:
 
             Package: `com.cexyhoon.cexyfb`
             Architecture: ARM64-v8a
-          files: Lite${{ matrix.variant }}.apk
+          files: cexyfb.apk
           fail_on_unmatched_files: true
           make_latest: false
