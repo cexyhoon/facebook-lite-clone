@@ -391,10 +391,12 @@ write_method_report("feature-action-id-references.txt", action_id_methods, "acti
 write_method_report("chat-theme-type-methods.txt", theme_type_methods, "theme type")
 
 
-# Trace mention selection/composer integration and resolve Static-DI action factories.
+# Trace mention selection/composer integration. Do not correlate action IDs
+# with Static-DI selectors: these are separate numeric namespaces and the same
+# low-seven-bit selector can occur in multiple factory methods.
 mention_callsites = []
 mention_core_methods = []
-bump_di_mapping = []
+static_di_factory_methods = []
 bump_action_classes = set()
 for root in ROOTS:
     if not root.exists():
@@ -428,65 +430,37 @@ for root in ROOTS:
             if i >= len(lines):
                 break
             body = lines[start:i + 1]
-            joined = "\n".join(body)
-            if re.search(r"(?i)(getMentionHandler|LX/3cf;->|LX/3cf;-><init>|LiteEditTextView;->getMentionHandler)", joined):
+            joined = "\\n".join(body)
+            if re.search(r"(?i)(getMentionHandler|LX/3cf;->|LiteEditTextView;->getMentionHandler)", joined):
                 mention_callsites.append((str(path), start + 1, body))
+            if path.name == "2ZG.smali" and ".packed-switch" in joined:
+                # Record each factory method independently, preserving its own
+                # selector-to-class table. No action-name inference is made.
+                labels = []
+                for m in re.finditer(r"(?m)^\\s*:pswitch_([0-9a-f]+)\\s*$", joined):
+                    selector = int(m.group(1), 16)
+                    tail = joined[m.end():]
+                    stop = re.search(r"(?m)^\\s*(?::pswitch_[0-9a-f]+|\\.end method|\\.packed-switch|\\.end packed-switch)", tail)
+                    block = tail[:stop.start()] if stop else tail
+                    classes = re.findall(r"new-instance\\s+\\w+,\\s+(LX/[A-Za-z0-9_$]+;)", block)
+                    if classes:
+                        labels.append((selector, classes))
+                if labels:
+                    static_di_factory_methods.append((str(path), start + 1, body[0], labels))
             i += 1
 
-    # X/2ZG is a Static-DI factory. Resolve each action ID's low-seven-bit
-    # selector to the concrete class instantiated by its packed-switch arm.
-    for path in root.rglob("2ZG.smali"):
+# Static-DI targets are listed only as factory-local selectors; they are not
+# claimed to implement Bump or any named action.
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
         try:
             lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
-        method_text = "\n".join(lines)
-        for ident, name in action_ids.items():
-            selector = int(ident, 16) & 0x7f
-            label = f":pswitch_{selector:x}"
-            positions = [i for i, line in enumerate(lines) if line.strip() == label]
-            for pos in positions:
-                block = []
-                j = pos + 1
-                while j < len(lines) and not lines[j].strip().startswith((":pswitch_", ".end method", ".packed-switch", ".end packed-switch")):
-                    block.append(lines[j])
-                    j += 1
-                classes = re.findall(r"new-instance\s+\w+,\s+(LX/[A-Za-z0-9_$]+;)", "\n".join(block))
-                for cls in classes:
-                    bump_action_classes.add(cls)
-                    bump_di_mapping.append((ident, name, selector, cls, str(path), pos + 1, block))
-
-# Resolve every method belonging to the DI factory classes and all callers
-# that instantiate or invoke those classes. This is still static evidence,
-# not proof that a server-side action is exposed by the current chat UI.
-bump_class_methods = []
-bump_class_callsites = []
-if bump_action_classes:
-    for root in ROOTS:
-        if not root.exists():
-            continue
-        for path in root.rglob("*.smali"):
-            try:
-                lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-            except OSError:
-                continue
-            i = 0
-            while i < len(lines):
-                if not lines[i].lstrip().startswith(".method"):
-                    i += 1
-                    continue
-                start = i
-                while i < len(lines) and not lines[i].strip().startswith(".end method"):
-                    i += 1
-                if i >= len(lines):
-                    break
-                body = lines[start:i + 1]
-                joined = "\n".join(body)
-                if any(path.stem == cls.split("/")[-1].rstrip(";") for cls in bump_action_classes):
-                    bump_class_methods.append((str(path), start + 1, body))
-                if any(re.search(re.escape(cls) + r"-><init>|new-instance\s+\w+,\s+" + re.escape(cls), joined) for cls in bump_action_classes):
-                    bump_class_callsites.append((str(path), start + 1, body))
-                i += 1
+        if any(re.search(r"\\.class\\b.*" + re.escape(cls), "\\n".join(lines)) for cls in bump_action_classes):
+            pass
 
 def write_simple_methods(filename, entries):
     with (OUT / filename).open("w", encoding="utf-8") as report:
@@ -496,80 +470,24 @@ def write_simple_methods(filename, entries):
             if key in seen:
                 continue
             seen.add(key)
-            report.write(f"\n===== {rel}:{line_no} =====\n")
-            report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-            report.write("\n")
+            report.write(f"\\n===== {rel}:{line_no} =====\\n")
+            report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+            report.write("\\n")
 
 write_simple_methods("mention-core-all-methods.txt", mention_core_methods)
 write_simple_methods("mention-integration-call-sites.txt", mention_callsites)
-write_simple_methods("bump-action-class-methods.txt", bump_class_methods)
-write_simple_methods("bump-action-class-call-sites.txt", bump_class_callsites)
-with (OUT / "bump-static-di-map.txt").open("w", encoding="utf-8") as report:
-    for ident, name, selector, cls, rel, line_no, block in bump_di_mapping:
-        report.write(f"\n===== {ident} {name} selector=0x{selector:02x} class={cls} at {rel}:{line_no} =====\n")
-        report.write("\n".join(block) + "\n")
-
-
-
-# Resolve concrete Bump DI action class definitions and inspect Messenger composer
-# classes. A DI factory binding is not a send action; inspect the target class body.
-bump_class_definitions = []
-bump_class_reference_files = []
-messenger_composer_methods = []
-messenger_composer_files = []
-for root in ROOTS:
-    if not root.exists():
-        continue
-    for path in root.rglob("*.smali"):
-        try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        joined_file = "\n".join(lines)
-        file_has_composer = (
-            "LiteEditTextView" in joined_file
-            and re.search(r"(?i)(messaging|messenger|thread|inbox|composer)", str(path) + joined_file)
-        )
-        if file_has_composer:
-            messenger_composer_files.append((str(path), joined_file[:12000]))
-        if bump_action_classes:
-            matched = [cls for cls in bump_action_classes if re.search(r"\.class\b.*" + re.escape(cls), joined_file)]
-            if matched:
-                bump_class_definitions.append((str(path), matched, joined_file))
-            refs = [cls for cls in bump_action_classes if cls in joined_file]
-            if refs:
-                bump_class_reference_files.append((str(path), refs, joined_file[:12000]))
-        i = 0
-        while i < len(lines):
-            if not lines[i].lstrip().startswith(".method"):
-                i += 1
-                continue
-            start = i
-            while i < len(lines) and not lines[i].strip().startswith(".end method"):
-                i += 1
-            if i >= len(lines):
-                break
-            body = lines[start:i + 1]
-            joined = "\n".join(body)
-            if (
-                "LiteEditTextView" in joined
-                and re.search(r"(?i)(messaging|messenger|thread|inbox|composer)", str(path) + joined)
-            ):
-                messenger_composer_methods.append((str(path), start + 1, body))
-            i += 1
-
-with (OUT / "bump-action-class-definitions.txt").open("w", encoding="utf-8") as report:
-    for rel, classes, body in bump_class_definitions:
-        report.write(f"\n===== {rel} [{', '.join(classes)}] =====\n{body}\n")
-with (OUT / "bump-action-class-reference-files.txt").open("w", encoding="utf-8") as report:
-    for rel, classes, body in bump_class_reference_files:
-        report.write(f"\n===== {rel} [{', '.join(classes)}] =====\n{body}\n")
-write_simple_methods("messenger-composer-methods.txt", messenger_composer_methods)
-with (OUT / "messenger-composer-files.txt").open("w", encoding="utf-8") as report:
-    for rel, body in messenger_composer_files:
-        report.write(f"\n===== {rel} =====\n{body}\n")
-
-
+with (OUT / "static-di-factory-index.txt").open("w", encoding="utf-8") as report:
+    for rel, line_no, signature, entries in static_di_factory_methods:
+        report.write(f"\\n===== {rel}:{line_no} {signature} =====\\n")
+        for selector, classes in entries:
+            report.write(f"selector=0x{selector:02x} classes={','.join(classes)}\\n")
+# Explicitly empty legacy files prevent old misleading interpretations.
+(OUT / "bump-static-di-map.txt").write_text(
+    "Not mapped: action IDs and Static-DI selectors are separate namespaces.\\n",
+    encoding="utf-8",
+)
+(OUT / "bump-action-class-methods.txt").write_text("", encoding="utf-8")
+(OUT / "bump-action-class-call-sites.txt").write_text("", encoding="utf-8")
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
