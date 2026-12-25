@@ -180,7 +180,7 @@ with (OUT / "bloks-dispatch-methods.txt").open("w", encoding="utf-8") as report:
             continue
         seen.add(key)
         report.write(f"\n===== {rel}:{line_no} =====\n")
-        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
         report.write("\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
