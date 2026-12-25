@@ -183,6 +183,42 @@ with (OUT / "bloks-dispatch-methods.txt").open("w", encoding="utf-8") as report:
         report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
         report.write("\n")
 
+# Exact bridge hits are more useful than generic "action" keyword matches.
+exact_bridge_hits = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        needles = ("MessagingBloksBridgeImpl", "fblite.bloks.messaging.useraction",
+                   "useraction.logger", "dispatchActionOnVisibleScreen")
+        hit_lines = [i for i, line in enumerate(lines) if any(n.lower() in line.lower() for n in needles)]
+        if not hit_lines:
+            continue
+        for hit in hit_lines:
+            start = hit
+            while start >= 0 and not lines[start].lstrip().startswith(".method"):
+                start -= 1
+            end = hit
+            while end < len(lines) and not lines[end].strip().startswith(".end method"):
+                end += 1
+            if start >= 0 and end < len(lines):
+                exact_bridge_hits.append((str(path), start + 1, hit + 1, lines[start:end + 1]))
+
+with (OUT / "bloks-exact-bridge-hits.txt").open("w", encoding="utf-8") as report:
+    seen = set()
+    for rel, method_line, hit_line, body in exact_bridge_hits:
+        key = (rel, method_line)
+        if key in seen:
+            continue
+        seen.add(key)
+        report.write(f"\\n===== {rel}: method line {method_line}, exact hit line {hit_line} =====\\n")
+        report.write("\\n".join(f"{method_line + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
