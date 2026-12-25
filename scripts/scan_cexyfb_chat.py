@@ -19,6 +19,8 @@ MAX_CONTEXT = 5000
 counts = {key: 0 for key in FEATURES}
 path_hits = set()
 contexts = []
+feature_methods = []
+bundled_app_ids = set()
 
 for root in ROOTS:
     if not root.exists():
@@ -35,6 +37,25 @@ for root in ROOTS:
             lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
+        # Capture full Smali methods containing feature keywords; short line windows
+        # are insufficient to identify the owning UI/action handler.
+        if path.suffix.lower() == ".smali":
+            for i, line in enumerate(lines):
+                if "BundledAppIdsImpl.smali" in rel and "const-string" in line and re.search(r'(?i)(chat|messag|thread|mention|bump|nudge)', line):
+                    value = re.search(r'"([^"]+)"', line)
+                    if value:
+                        bundled_app_ids.add(value.group(1))
+                tags = [name for name, pattern in FEATURES.items() if pattern.search(line)]
+                if not tags:
+                    continue
+                start = i
+                while start >= 0 and not lines[start].lstrip().startswith(".method"):
+                    start -= 1
+                end = i
+                while end < len(lines) and not lines[end].strip().startswith(".end method"):
+                    end += 1
+                if start >= 0 and end < len(lines):
+                    feature_methods.append((rel, start + 1, tags, lines[start:end + 1]))
         for i, line in enumerate(lines):
             tags = [name for name, pattern in FEATURES.items() if pattern.search(line)]
             if not tags:
@@ -75,6 +96,23 @@ for root in ROOTS:
 )
 (OUT / "persisted-chat-operations.txt").write_text(
     "\n".join(sorted(operation_names)) + "\n", encoding="utf-8"
+)
+
+# Full method bodies expose the actual call sites and dispatch paths.
+with (OUT / "feature-methods.txt").open("w", encoding="utf-8") as report:
+    seen = set()
+    for rel, line_no, tags, body in feature_methods:
+        key = (rel, line_no)
+        if key in seen:
+            continue
+        seen.add(key)
+        report.write(f"\\n===== {rel}:{line_no} [{', '.join(tags)}] =====\\n")
+        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\\n")
+
+(OUT / "bundled-chat-app-ids.txt").write_text(
+    "\\n".join(sorted(bundled_app_ids)) + ("\\n" if bundled_app_ids else ""),
+    encoding="utf-8",
 )
 summary = [
     "Targeted keyword matches:",
