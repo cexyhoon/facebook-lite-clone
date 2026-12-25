@@ -138,7 +138,7 @@ for root in ROOTS:
                     dispatch_strings.append(f"{path}:{line_no}: {value.group(1)}")
         except OSError:
             continue
-(OUT / "bloks-dispatch-strings.txt").write_text("\\n".join(sorted(set(dispatch_strings))) + "\\n", encoding="utf-8")
+(OUT / "bloks-dispatch-strings.txt").write_text("\n".join(sorted(set(dispatch_strings))) + "\n", encoding="utf-8")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
