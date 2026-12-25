@@ -222,9 +222,9 @@ with (OUT / "bloks-exact-bridge-hits.txt").open("w", encoding="utf-8") as report
 # Extract exact Messenger route-owning methods. A route in the bundled-ID registry
 # is only a supported screen identifier; the method body shows where it is used.
 route_pattern = re.compile(
-    r"com\\.bloks\\.www\\.fblite\\.messaging\\."
-    r"(?:inbox\\.screen|thread\\.screen|thread\\.settings|"
-    r"thread\\.message\\.bottom\\.sheet|thread\\.settings\\.[a-z.]+)"
+    r"com\.bloks\.www\.fblite\.messaging\."
+    r"(?:inbox\.screen|thread\.screen|thread\.settings|"
+    r"thread\.message\.bottom\.sheet|thread\.settings\.[a-z.]+)"
 )
 route_methods = []
 for root in ROOTS:
