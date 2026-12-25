@@ -264,71 +264,65 @@ with (OUT / "bloks-route-methods.txt").open("w", encoding="utf-8") as report:
         report.write("\n")
 
 
-# Resolve Bloks action names to numeric IDs from the generated action registry.
-# Search all decoded Smali files: registry class names are obfuscated and version-specific.
+# Resolve exact feature action-name references, without assuming numeric IDs
+# are globally unique: the APK has multiple independent dispatcher ID namespaces.
 action_names = (
     "bk.action.fblite.FetchLocalMentionSuggestions",
     "bk.action.fblite.msg.ExpireNewFriendBumpThread",
     "bk.action.fblite.msg.VerifyBumpedCommunityChatThreads",
     "msg.action.msyslite.MuteMention",
 )
-registry_ids = {}
-registry_paths = set()
+action_name_hits = []
+feature_token_hits = []
+token_pattern = re.compile(r"(?i)(bump|unbump|nudge|mention|chat.?theme|thread.?theme|message.?theme)")
 for root in ROOTS:
     if not root.exists():
         continue
-    for path in root.rglob("*.smali"):
-        try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
-        except OSError:
-            continue
-        for i, line in enumerate(lines):
-            for action_name in action_names:
-                if action_name not in line:
-                    continue
-                registry_paths.add(str(path))
-                for prior in reversed(lines[max(0, i - 14):i]):
-                    value = re.search(r"const(?:/16|/4)?\s+[\w]+,\s*(0x[0-9a-fA-F]+)", prior)
-                    if value:
-                        registry_ids[action_name] = value.group(1).lower()
-                        break
-
-id_references = []
-for root in ROOTS:
-    if not root.exists():
-        continue
-    for path in root.rglob("*.smali"):
-        if str(path) in registry_paths:
+    for path in root.rglob("*"):
+        if not path.is_file():
             continue
         try:
-            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+            raw = path.read_bytes()
         except OSError:
             continue
-        for i, line in enumerate(lines):
-            matched = [name for name, value in registry_ids.items()
-                       if re.search(r"(?i)\b" + re.escape(value) + r"\b", line)]
-            if matched:
-                start_line = i
-                while start_line >= 0 and not lines[start_line].lstrip().startswith(".method"):
-                    start_line -= 1
-                end_line = i
-                while end_line < len(lines) and not lines[end_line].strip().startswith(".end method"):
-                    end_line += 1
-                body = lines[start_line:end_line + 1] if start_line >= 0 and end_line < len(lines) else lines[max(0, i-4):i+5]
-                id_references.append((str(path), i + 1, matched, body))
+        if path.suffix.lower() in TEXT_SUFFIXES:
+            lines = raw.decode("utf-8", "ignore").splitlines()
+            for line_no, line in enumerate(lines, 1):
+                for action_name in action_names:
+                    if action_name in line:
+                        start_line = line_no - 1
+                        while start_line >= 0 and not lines[start_line].lstrip().startswith(".method"):
+                            start_line -= 1
+                        end_line = line_no - 1
+                        while end_line < len(lines) and not lines[end_line].strip().startswith(".end method"):
+                            end_line += 1
+                        body = lines[start_line:end_line + 1] if start_line >= 0 and end_line < len(lines) else [line]
+                        action_name_hits.append((str(path), line_no, action_name, body))
+                if token_pattern.search(line):
+                    feature_token_hits.append(f"{path}:{line_no}: {line.strip()[:500]}")
+        elif path.suffix.lower() not in {".apk", ".dex"}:
+            # Search raw strings in bundled/opaque assets, preserving a small context window.
+            for match in token_pattern.finditer(raw):
+                left, right = max(0, match.start() - 100), min(len(raw), match.end() + 160)
+                snippet = raw[left:right].decode("utf-8", "replace")
+                snippet = re.sub(r"[^\\x20-\\x7e\\t]", " ", snippet)
+                feature_token_hits.append(f"{path}: {snippet[:500]}")
+                if len(feature_token_hits) >= 20000:
+                    break
+        if len(feature_token_hits) >= 20000:
+            break
 
-with (OUT / "feature-action-id-references.txt").open("w", encoding="utf-8") as report:
-    report.write("Action registry IDs (name-to-numeric-ID mapping):\n")
-    for name, value in sorted(registry_ids.items()):
-        report.write(f"{name} = {value}\n")
+with (OUT / "feature-action-name-references.txt").open("w", encoding="utf-8") as report:
     seen = set()
-    for rel, line_no, names, body in id_references:
-        key = (rel, line_no)
+    for rel, line_no, action_name, body in action_name_hits:
+        key = (rel, line_no, action_name)
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\n===== {rel}:{line_no} [{', '.join(names)}] =====\n")
-        report.write("\n".join(body) + "\n")
+        report.write(f"\\n===== {rel}:{line_no} [{action_name}] =====\\n")
+        report.write("\\n".join(body) + "\\n")
+with (OUT / "feature-token-occurrences.txt").open("w", encoding="utf-8") as report:
+    report.write("\\n".join(sorted(set(feature_token_hits))) + "\\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
