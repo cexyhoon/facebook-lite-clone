@@ -116,8 +116,8 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
 # auth bundles, registration tokens, message payloads, or sender identities.
 def fbns_log_marker(tag_reg, message_reg, message):
     return (
-        f'    const-string {tag_reg}, "Lite1FBNSDiag"\\n'
-        f'    const-string {message_reg}, "{message}"\\n'
+        f'    const-string {tag_reg}, "Lite1FBNSDiag"\n'
+        f'    const-string {message_reg}, "{message}"\n'
         f'    invoke-static {{{tag_reg}, {message_reg}}}, '
         'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
     )
@@ -142,9 +142,9 @@ def patch_fbns_method(path_suffix, signature, markers):
     if "Lite1FBNSDiag" in method:
         raise SystemExit(f"FBNS diagnostics already exist in {path}: {signature}")
 
-    locals_match = re.search(r"(?m)^([ \\t]*)\\.locals[ \\t]+(\\d+)[ \\t]*$", method)
+    locals_match = re.search(r"(?m)^([ \t]*)\.locals[ \t]+(\d+)[ \t]*$", method)
     if not locals_match:
-        registers_match = re.search(r"(?m)^([ \\t]*)\\.registers[ \\t]+(\\d+)[ \\t]*$", method)
+        registers_match = re.search(r"(?m)^([ \t]*)\.registers[ \t]+(\d+)[ \t]*$", method)
         if not registers_match:
             raise SystemExit(f"No .locals/.registers directive found in {signature}")
         raise SystemExit(
@@ -160,7 +160,7 @@ def patch_fbns_method(path_suffix, signature, markers):
     entry_marker = fbns_log_marker(tag_reg, message_reg, markers[0][1])
     method = method.replace(
         directive,
-        f"{indent}.locals {new_count}\\n{entry_marker}",
+        f"{indent}.locals {new_count}\n{entry_marker}",
         1,
     )
 
@@ -170,7 +170,7 @@ def patch_fbns_method(path_suffix, signature, markers):
                 f"Expected one FBNS anchor in {signature}: {anchor!r}; found {method.count(anchor)}"
             )
         method = method.replace(
-            anchor, anchor + "\\n" + fbns_log_marker(tag_reg, message_reg, message), 1
+            anchor, anchor + "\n" + fbns_log_marker(tag_reg, message_reg, message), 1
         )
 
     source = source[:start] + method + source[end:]
@@ -188,7 +188,7 @@ patch_fbns_method(
     [
         (None, "mqtt_intent_handler_enter"),
         ("    move-result-object v6", "register_caller_identity_extracted"),
-        ("    :cond_14\\n", "register_identity_accepted"),
+        ("    :cond_14\n", "register_identity_accepted"),
         ("    goto :goto_8", "register_identity_rejected"),
     ],
 )
@@ -197,7 +197,7 @@ patch_fbns_method(
     ".method public final A0T(Landroid/content/Intent;)V",
     [
         (None, "registration_intent_enter"),
-        ("    move-result-object v11\\n", "registration_extras_loaded"),
+        ("    move-result-object v11\n", "registration_extras_loaded"),
     ],
 )
 patch_fbns_method(
@@ -206,9 +206,9 @@ patch_fbns_method(
     [
         (None, "registration_publish_enter"),
         ('    const-string v2, "/fbns_reg_req"', "mqtt_publish_attempt"),
-        ('    :goto_1\\n    const-string/jumbo v7, "reg_fail"', "mqtt_publish_failed"),
-        ('    :cond_2\\n    const-string/jumbo v7, "reg_fail"', "registration_invalid_input"),
-        ("    :cond_3\\n    return-void", "mqtt_publish_accepted"),
+        ('    :goto_1\n    const-string/jumbo v7, "reg_fail"', "mqtt_publish_failed"),
+        ('    :cond_2\n    const-string/jumbo v7, "reg_fail"', "registration_invalid_input"),
+        ("    :cond_3\n    return-void", "mqtt_publish_accepted"),
     ],
 )
 
