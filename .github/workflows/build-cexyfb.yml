@@ -66,13 +66,13 @@ jobs:
 
       - name: Validate signing secrets
         env:
-          KEYSTORE_B64: ${{ secrets.CEXYFB_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.CEXYFB_KEYSTORE_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.LITE1_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_BASE64"; exit 1; }
-          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_PASSWORD"; exit 1; }
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > cexyfb-release.keystore
-          keytool -list -keystore cexyfb-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias cexyfb >/dev/null
+          test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret LITE1_KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret LITE1_KEYSTORE_PASSWORD"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
+          keytool -list -keystore cexyfb-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
 
       - name: Reconstruct and validate Lite 542 source APK
         run: |
@@ -266,7 +266,7 @@ jobs:
 
       - name: Align and sign APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.CEXYFB_KEYSTORE_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.LITE1_KEYSTORE_PASSWORD }}
         run: |
           zipalign -f -v 4 cexyfb-unsigned.apk cexyfb-aligned.apk
           zipalign -c -v 4 cexyfb-aligned.apk
