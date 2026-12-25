@@ -165,12 +165,11 @@ patch_fbns_method(
     [
         (".locals 17", fbns_log_marker("v17", "v18", "mqtt_intent_handler_enter")),
         (
-            "    invoke-static {v2}, LX/1k7;->A01(Landroid/content/Intent;)Ljava/lang/String;\\n\\n"
-            "    .line 413\\n    .line 414\\n    .line 415\\n    move-result-object v6",
+            "    move-result-object v6",
             fbns_log_marker("v17", "v18", "register_caller_identity_extracted"),
         ),
         (
-            "    if-nez v10, :cond_14\\n",
+            "    :cond_14\\n",
             fbns_log_marker("v17", "v18", "register_identity_accepted"),
         ),
         (
