@@ -32,7 +32,6 @@ jobs:
       matrix:
         variant: [1]
     env:
-      LITE_VARIANT: '1'
       CEXYFB_PACKAGE: com.cexyhoon.cexyfb
       CEXYFB_LABEL: CexyFB
       APP_PACKAGE: com.cexyhoon.cexyfb
