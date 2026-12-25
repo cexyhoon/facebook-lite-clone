@@ -59,11 +59,21 @@ for node in manifest.iter():
 # Lite1 may need the original signature permission to communicate with the
 # original app's exported providers (for example FB_APP_COMMUNICATION).
 uses_permission_tags = {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}
+rewritten_fbns_categories = 0
 for node in manifest.iter():
     if node.tag not in uses_permission_tags:
         for attr, value in list(node.attrib.items()):
             if value in permission_map:
                 node.set(attr, permission_map[value])
+
+    # FBNS sends RECEIVE broadcasts with setPackage(clone_package) AND
+    # addCategory(clone_package). The decoded manifest still carries the
+    # original package category, so Android will not match that callback.
+    if node.tag == "category":
+        category_name = node.get(ANDROID + "name", "")
+        if category_name == OLD:
+            node.set(ANDROID + "name", NEW)
+            rewritten_fbns_categories += 1
 
     authorities = node.get(ANDROID + "authorities")
     if authorities:
@@ -84,6 +94,10 @@ for node in manifest.iter():
             remaining.append(name)
 if remaining:
     raise SystemExit("Duplicate Facebook permission declarations remain: " + ", ".join(remaining))
+
+if rewritten_fbns_categories < 1:
+    raise SystemExit("FBNS self-category was not rewritten; refusing to build a broken callback filter.")
+print(f"Reassigned {rewritten_fbns_categories} FBNS self-category value(s) to {NEW}.")
 
 # Keep the original cross-app communication permission request when it exists.
 required_cross_app_permission = "com.facebook.permission.prod.FB_APP_COMMUNICATION"
