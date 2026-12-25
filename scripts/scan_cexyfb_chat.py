@@ -79,6 +79,49 @@ with (OUT / "keyword-context.txt").open("w", encoding="utf-8") as report:
         for offset, line in enumerate(lines):
             report.write(f"{first + offset}: {line}\n")
 
+# Inventory Bloks assets and extract embedded action/route strings. Many Lite
+# Bloks bundles are binary or minified and are not covered by text suffixes.
+asset_inventory = []
+asset_string_hits = []
+asset_roots = [Path("source-tree/assets"), Path("decoded/assets")]
+asset_pattern = re.compile(rb"(?i)(bump|unbump|nudge|mention|thread.?theme|chat.?theme|message.?theme|messaging\\.thread\\.screen|useraction|action\\.selector)")
+for asset_root in asset_roots:
+    if not asset_root.exists():
+        continue
+    for asset in asset_root.rglob("*"):
+        if not asset.is_file():
+            continue
+        try:
+            size = asset.stat().st_size
+            if size > 64 * 1024 * 1024:
+                continue
+            raw = asset.read_bytes()
+        except OSError:
+            continue
+        if re.search(r"(?i)(bloks|messag|thread|chat|bundle|module)", str(asset)):
+            asset_inventory.append(f"{asset}\\t{size} bytes")
+        for match in asset_pattern.finditer(raw):
+            start = max(0, match.start() - 120)
+            end = min(len(raw), match.end() + 180)
+            snippet = raw[start:end].decode("utf-8", "replace")
+            snippet = re.sub(r"[^\\x20-\\x7e\\t]", " ", snippet)
+            asset_string_hits.append((str(asset), match.group(0).decode("ascii", "replace"), snippet))
+            if len(asset_string_hits) >= 12000:
+                break
+        if len(asset_string_hits) >= 12000:
+            break
+    if len(asset_string_hits) >= 12000:
+        break
+(OUT / "bloks-asset-inventory.txt").write_text("\\n".join(sorted(set(asset_inventory))) + "\\n", encoding="utf-8")
+with (OUT / "bloks-embedded-action-strings.txt").open("w", encoding="utf-8") as report:
+    seen_asset_hits = set()
+    for asset, token, snippet in asset_string_hits:
+        key = (asset, token, snippet)
+        if key in seen_asset_hits:
+            continue
+        seen_asset_hits.add(key)
+        report.write(f"\\n===== {asset} [{token}] =====\\n{snippet}\\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
