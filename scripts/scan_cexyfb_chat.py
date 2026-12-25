@@ -106,12 +106,12 @@ with (OUT / "feature-methods.txt").open("w", encoding="utf-8") as report:
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}:{line_no} [{', '.join(tags)}] =====\\n")
-        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-        report.write("\\n")
+        report.write(f"\n===== {rel}:{line_no} [{', '.join(tags)}] =====\n")
+        report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\n")
 
 (OUT / "bundled-chat-app-ids.txt").write_text(
-    "\\n".join(sorted(bundled_app_ids)) + ("\\n" if bundled_app_ids else ""),
+    "\n".join(sorted(bundled_app_ids)) + ("\n" if bundled_app_ids else ""),
     encoding="utf-8",
 )
 summary = [
