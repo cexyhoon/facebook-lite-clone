@@ -104,7 +104,7 @@ for asset_root in asset_roots:
             start = max(0, match.start() - 120)
             end = min(len(raw), match.end() + 180)
             snippet = raw[start:end].decode("utf-8", "replace")
-                snippet = re.sub(r"[^\x20-\x7e\t]", " ", snippet)
+            snippet = re.sub(r"[^\x20-\x7e\t]", " ", snippet)
             asset_string_hits.append((str(asset), match.group(0).decode("ascii", "replace"), snippet))
             if len(asset_string_hits) >= 12000:
                 break
