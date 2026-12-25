@@ -510,6 +510,66 @@ with (OUT / "bump-static-di-map.txt").open("w", encoding="utf-8") as report:
         report.write("\n".join(block) + "\n")
 
 
+
+# Resolve concrete Bump DI action class definitions and inspect Messenger composer
+# classes. A DI factory binding is not a send action; inspect the target class body.
+bump_class_definitions = []
+bump_class_reference_files = []
+messenger_composer_methods = []
+messenger_composer_files = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        joined_file = "\n".join(lines)
+        file_has_composer = (
+            "LiteEditTextView" in joined_file
+            and re.search(r"(?i)(messaging|messenger|thread|inbox|composer)", str(path) + joined_file)
+        )
+        if file_has_composer:
+            messenger_composer_files.append((str(path), joined_file[:12000]))
+        if bump_action_classes:
+            matched = [cls for cls in bump_action_classes if re.search(r"\.class\b.*" + re.escape(cls), joined_file)]
+            if matched:
+                bump_class_definitions.append((str(path), matched, joined_file))
+            refs = [cls for cls in bump_action_classes if cls in joined_file]
+            if refs:
+                bump_class_reference_files.append((str(path), refs, joined_file[:12000]))
+        i = 0
+        while i < len(lines):
+            if not lines[i].lstrip().startswith(".method"):
+                i += 1
+                continue
+            start = i
+            while i < len(lines) and not lines[i].strip().startswith(".end method"):
+                i += 1
+            if i >= len(lines):
+                break
+            body = lines[start:i + 1]
+            joined = "\n".join(body)
+            if (
+                "LiteEditTextView" in joined
+                and re.search(r"(?i)(messaging|messenger|thread|inbox|composer)", str(path) + joined)
+            ):
+                messenger_composer_methods.append((str(path), start + 1, body))
+            i += 1
+
+with (OUT / "bump-action-class-definitions.txt").open("w", encoding="utf-8") as report:
+    for rel, classes, body in bump_class_definitions:
+        report.write(f"\n===== {rel} [{', '.join(classes)}] =====\n{body}\n")
+with (OUT / "bump-action-class-reference-files.txt").open("w", encoding="utf-8") as report:
+    for rel, classes, body in bump_class_reference_files:
+        report.write(f"\n===== {rel} [{', '.join(classes)}] =====\n{body}\n")
+write_simple_methods("messenger-composer-methods.txt", messenger_composer_methods)
+with (OUT / "messenger-composer-files.txt").open("w", encoding="utf-8") as report:
+    for rel, body in messenger_composer_files:
+        report.write(f"\n===== {rel} =====\n{body}\n")
+
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
