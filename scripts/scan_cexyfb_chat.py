@@ -104,7 +104,7 @@ for asset_root in asset_roots:
             start = max(0, match.start() - 120)
             end = min(len(raw), match.end() + 180)
             snippet = raw[start:end].decode("utf-8", "replace")
-            snippet = re.sub(r"[^\\x20-\\x7e\t]", " ", snippet)
+                snippet = re.sub(r"[^\x20-\x7e\t]", " ", snippet)
             asset_string_hits.append((str(asset), match.group(0).decode("ascii", "replace"), snippet))
             if len(asset_string_hits) >= 12000:
                 break
@@ -306,7 +306,7 @@ for root in ROOTS:
             for match in byte_token_pattern.finditer(raw):
                 left, right = max(0, match.start() - 100), min(len(raw), match.end() + 160)
                 snippet = raw[left:right].decode("utf-8", "replace")
-                snippet = re.sub(r"[^\\x20-\\x7e\\t]", " ", snippet)
+                snippet = re.sub(r"[^\x20-\x7e\t]", " ", snippet)
                 feature_token_hits.append(f"{path}: {snippet[:500]}")
                 if len(feature_token_hits) >= 20000:
                     break
@@ -320,10 +320,10 @@ with (OUT / "feature-action-name-references.txt").open("w", encoding="utf-8") as
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}:{line_no} [{action_name}] =====\\n")
-        report.write("\\n".join(body) + "\\n")
+        report.write(f"\n===== {rel}:{line_no} [{action_name}] =====\n")
+        report.write("\n".join(body) + "\n")
 with (OUT / "feature-token-occurrences.txt").open("w", encoding="utf-8") as report:
-    report.write("\\n".join(sorted(set(feature_token_hits))) + "\\n")
+    report.write("\n".join(sorted(set(feature_token_hits))) + "\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
