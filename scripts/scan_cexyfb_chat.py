@@ -145,7 +145,7 @@ for root in ROOTS:
 bridge_method_pattern = re.compile(
     r"(?i)(MessagingBloksBridgeImpl|executeAction|execute_action|dispatchAction|"
     r"dispatch_action|ActionDispatcher|UserAction|user_action|action_selector|"
-    r"actionSelector|BloksAction|bk\\.action\\.)"
+    r"actionSelector|BloksAction|bk\.action\.)"
 )
 bridge_methods = []
 for root in ROOTS:
@@ -167,7 +167,7 @@ for root in ROOTS:
             if i >= len(lines):
                 break
             body = lines[start:i + 1]
-            joined = "\\n".join(body)
+            joined = "\n".join(body)
             if bridge_method_pattern.search(joined):
                 bridge_methods.append((str(path), start + 1, body))
             i += 1
@@ -179,9 +179,9 @@ with (OUT / "bloks-dispatch-methods.txt").open("w", encoding="utf-8") as report:
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}:{line_no} =====\\n")
+        report.write(f"\n===== {rel}:{line_no} =====\n")
         report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-        report.write("\\n")
+        report.write("\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
