@@ -110,6 +110,114 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
     if os.path.isdir(smali_root):
         smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
 
+
+# Add privacy-safe Meta FBNS registration breadcrumbs. FBNS is independent of
+# Firebase FCM. Log only fixed stage names; never package extras, app IDs,
+# auth bundles, registration tokens, message payloads, or sender identities.
+def fbns_log_marker(tag_reg, message_reg, message):
+    return (
+        f'    const-string {tag_reg}, "Lite1FBNSDiag"\\n'
+        f'    const-string {message_reg}, "{message}"\\n'
+        f'    invoke-static {{{tag_reg}, {message_reg}}}, '
+        'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
+    )
+
+def patch_fbns_method(path_suffix, signature, old_locals, new_locals, markers):
+    candidates = [path for path in smali_files if path.endswith(path_suffix)]
+    if len(candidates) != 1:
+        raise SystemExit(
+            f"Expected exactly one FBNS source {path_suffix}; found {len(candidates)}: {candidates}"
+        )
+    path = candidates[0]
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    start = source.find(signature)
+    if start < 0 or source.find(signature, start + 1) >= 0:
+        raise SystemExit(f"Expected exactly one FBNS method {signature} in {path}")
+    end = source.find(".end method", start)
+    if end < 0:
+        raise SystemExit(f"Could not find end of FBNS method {signature}")
+    method = source[start:end]
+    if "Lite1FBNSDiag" in method:
+        raise SystemExit(f"FBNS diagnostics already exist in {path}: {signature}")
+    old_line = f".locals {old_locals}"
+    if method.count(old_line) != 1:
+        raise SystemExit(
+            f"Expected one {old_line} in {signature}; found {method.count(old_line)}"
+        )
+    method = method.replace(old_line, f".locals {new_locals}", 1)
+    for anchor, marker in markers:
+        if method.count(anchor) != 1:
+            raise SystemExit(
+                f"Expected one FBNS anchor in {signature}: {anchor!r}; found {method.count(anchor)}"
+            )
+        method = method.replace(anchor, anchor + "\\n" + marker, 1)
+    source = source[:start] + method + source[end:]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(source)
+    print(f"Added privacy-safe FBNS diagnostics to {path}: {signature}")
+
+patch_fbns_method(
+    "/com/facebook/rti/mqtt/manager/MqttBackgroundServiceDelegate.smali",
+    ".method public A0H(IILandroid/content/Intent;)V",
+    17,
+    19,
+    [
+        (".locals 17", fbns_log_marker("v17", "v18", "mqtt_intent_handler_enter")),
+        (
+            "    invoke-static {v2}, LX/1k7;->A01(Landroid/content/Intent;)Ljava/lang/String;\\n\\n"
+            "    .line 413\\n    .line 414\\n    .line 415\\n    move-result-object v6",
+            fbns_log_marker("v17", "v18", "register_caller_identity_extracted"),
+        ),
+        (
+            "    if-nez v10, :cond_14\\n",
+            fbns_log_marker("v17", "v18", "register_identity_accepted"),
+        ),
+        (
+            "    goto :goto_8",
+            fbns_log_marker("v17", "v18", "register_identity_rejected"),
+        ),
+    ],
+)
+patch_fbns_method(
+    "/com/facebook/rti/push/service/FbnsServiceDelegate.smali",
+    ".method public final A0T(Landroid/content/Intent;)V",
+    14,
+    16,
+    [
+        (".locals 14", fbns_log_marker("v14", "v15", "registration_intent_enter")),
+        (
+            "    move-result-object v11\\n",
+            fbns_log_marker("v14", "v15", "registration_extras_loaded"),
+        ),
+    ],
+)
+patch_fbns_method(
+    "/com/facebook/rti/push/service/FbnsServiceDelegate.smali",
+    ".method public final A0Y(Ljava/lang/String;Ljava/lang/String;)V",
+    12,
+    14,
+    [
+        (".locals 12", fbns_log_marker("v12", "v13", "registration_publish_enter")),
+        (
+            "    const-string v2, \"/fbns_reg_req\"",
+            fbns_log_marker("v12", "v13", "mqtt_publish_attempt"),
+        ),
+        (
+            "    :goto_1\\n    const-string/jumbo v7, \"reg_fail\"",
+            fbns_log_marker("v12", "v13", "mqtt_publish_failed"),
+        ),
+        (
+            "    :cond_2\\n    const-string/jumbo v7, \"reg_fail\"",
+            fbns_log_marker("v12", "v13", "registration_invalid_input"),
+        ),
+        (
+            "    :cond_3\\n    return-void",
+            fbns_log_marker("v12", "v13", "mqtt_publish_accepted"),
+        ),
+    ],
+)
+
 # Initialize Lite1's Firebase default app synchronously during Application.onCreate.
 # The normal app-create callback can be deferred; FCM may start before it runs.
 firebase_helper_paths = [
