@@ -111,18 +111,9 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
         smali_files.extend(glob.glob(os.path.join(smali_root, "**", "*.smali"), recursive=True))
 
 
-# Add privacy-safe Meta FBNS registration breadcrumbs. FBNS is independent of
-# Firebase FCM. Log only fixed stage names; never package extras, app IDs,
-# auth bundles, registration tokens, message payloads, or sender identities.
-def fbns_log_marker(tag_reg, message_reg, message):
-    return (
-        f'    const-string {tag_reg}, "Lite1FBNSDiag"\n'
-        f'    const-string {message_reg}, "{message}"\n'
-        f'    invoke-static {{{tag_reg}, {message_reg}}}, '
-        'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
-    )
-
-
+# Add privacy-safe Meta FBNS registration breadcrumbs without changing
+# target methods' register counts. Each marker lives in a tiny helper method,
+# so the original methods' v-register/parameter encoding remains untouched.
 def patch_fbns_method(path_suffix, signature, markers):
     candidates = [path for path in smali_files if path.endswith(path_suffix)]
     if len(candidates) != 1:
@@ -142,45 +133,45 @@ def patch_fbns_method(path_suffix, signature, markers):
     if "Lite1FBNSDiag" in method:
         raise SystemExit(f"FBNS diagnostics already exist in {path}: {signature}")
 
-    locals_match = re.search(r"(?m)^([ \t]*)\.locals[ \t]+(\d+)[ \t]*$", method)
-    if not locals_match:
-        registers_match = re.search(r"(?m)^([ \t]*)\.registers[ \t]+(\d+)[ \t]*$", method)
-        if not registers_match:
-            raise SystemExit(f"No .locals/.registers directive found in {signature}")
-        raise SystemExit(
-            f"{signature} uses .registers rather than .locals; refusing unsafe register rewrite"
+    class_match = re.search(r"(?m)^\.class[^\n]*? (L[^;]+;)$", source)
+    if not class_match:
+        raise SystemExit(f"Could not determine Smali class descriptor in {path}")
+    class_descriptor = class_match.group(1)
+    helper_methods = []
+    for index, (anchor, message) in enumerate(markers):
+        helper_name = "lite1FbnsDiag" + re.sub(r"[^A-Za-z0-9]", "_", message)
+        helper = (
+            f"\n.method private static {helper_name}()V\n"
+            "    .locals 2\n"
+            '    const-string v0, "Lite1FBNSDiag"\n'
+            f'    const-string v1, "{message}"\n'
+            "    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I\n"
+            "    return-void\n"
+            ".end method\n"
         )
-
-    old_count = int(locals_match.group(2))
-    tag_reg = f"v{old_count}"
-    message_reg = f"v{old_count + 1}"
-    new_count = old_count + 2
-    directive = locals_match.group(0)
-    indent = locals_match.group(1)
-    entry_marker = fbns_log_marker(tag_reg, message_reg, markers[0][1])
-    method = method.replace(
-        directive,
-        f"{indent}.locals {new_count}\n{entry_marker}",
-        1,
-    )
-
-    for anchor, message in markers[1:]:
+        helper_methods.append(helper)
+        call = f"    invoke-static {{}}, {class_descriptor}->{helper_name}()V"
+        if anchor is None:
+            locals_match = re.search(r"(?m)^([ \t]*)\.locals[ \t]+\d+[ \t]*$", method)
+            if not locals_match:
+                raise SystemExit(f"No .locals directive found in {signature}")
+            insertion = locals_match.group(0) + "\n" + call
+            method = method.replace(locals_match.group(0), insertion, 1)
+            continue
         if method.count(anchor) != 1:
             raise SystemExit(
                 f"Expected one FBNS anchor in {signature}: {anchor!r}; found {method.count(anchor)}"
             )
-        method = method.replace(
-            anchor, anchor + "\n" + fbns_log_marker(tag_reg, message_reg, message), 1
-        )
+        if anchor.lstrip().startswith("goto "):
+            method = method.replace(anchor, call + "\n" + anchor, 1)
+        else:
+            method = method.replace(anchor, anchor + "\n" + call, 1)
 
     source = source[:start] + method + source[end:]
+    source += "".join(helper_methods)
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(source)
-    print(
-        f"Added privacy-safe FBNS diagnostics to {path}: {signature} "
-        f"(.locals {old_count} -> {new_count})"
-    )
-
+    print(f"Added register-safe FBNS diagnostics to {path}: {signature}")
 
 patch_fbns_method(
     "/com/facebook/rti/mqtt/manager/MqttBackgroundServiceDelegate.smali",
