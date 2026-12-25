@@ -275,6 +275,7 @@ action_names = (
 action_name_hits = []
 feature_token_hits = []
 token_pattern = re.compile(r"(?i)(bump|unbump|nudge|mention|chat.?theme|thread.?theme|message.?theme)")
+byte_token_pattern = re.compile(rb"(bump|unbump|nudge|mention|chat.?theme|thread.?theme|message.?theme)", re.I)
 for root in ROOTS:
     if not root.exists():
         continue
@@ -302,7 +303,7 @@ for root in ROOTS:
                     feature_token_hits.append(f"{path}:{line_no}: {line.strip()[:500]}")
         elif path.suffix.lower() not in {".apk", ".dex"}:
             # Search raw strings in bundled/opaque assets, preserving a small context window.
-            for match in token_pattern.finditer(raw):
+            for match in byte_token_pattern.finditer(raw):
                 left, right = max(0, match.start() - 100), min(len(raw), match.end() + 160)
                 snippet = raw[left:right].decode("utf-8", "replace")
                 snippet = re.sub(r"[^\\x20-\\x7e\\t]", " ", snippet)
