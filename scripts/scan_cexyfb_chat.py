@@ -9,7 +9,7 @@ OUT = Path("chat-diagnostics")
 OUT.mkdir(parents=True, exist_ok=True)
 TEXT_SUFFIXES = {".smali", ".xml", ".json", ".txt", ".js", ".html", ".properties", ".yaml", ".yml"}
 FEATURES = {
-    "bump": re.compile(r"(?i)(?<![a-z0-9_])(bump|unbump|nudge|longpressinbox)(?![a-z0-9_])"),
+    "bump": re.compile(r"(?i)(bump|unbump|nudge|longpressinbox)"),
     "mention": re.compile(r"(?i)(user_mention|mention_user|mention_people|message_mention|tagged_user|(?<![a-z0-9_])mention(?![a-z0-9_]))"),
     "chat_theme": re.compile(r"(?i)(thread.?theme|chat.?theme|message.?theme|theme.?color|theme.?id|messenger.?theme|themed.?color|color.?theme|chat.?background|thread.?background)"),
 }
@@ -324,6 +324,71 @@ with (OUT / "feature-action-name-references.txt").open("w", encoding="utf-8") as
         report.write("\n".join(body) + "\n")
 with (OUT / "feature-token-occurrences.txt").open("w", encoding="utf-8") as report:
     report.write("\n".join(sorted(set(feature_token_hits))) + "\n")
+
+
+# Follow local mention-handler references and action numeric IDs beyond the name registry.
+mention_ref_pattern = re.compile(
+    r"(?i)(getMentionsHandler|mMentionHandler|LX/0wN;|LX/3cf;|"
+    r"updateDisplayedMentionsSuggestions|fblite_contact_mentions_data_module|"
+    r"MentionsSuggestionData|NativeMentionHandler|MentionHandler)"
+)
+action_ids = {
+    "0x58b4": "FetchLocalMentionSuggestions",
+    "0x5ce1": "ExpireNewFriendBumpThread",
+    "0x4a30": "VerifyBumpedCommunityChatThreads",
+    "0x5690": "MuteMention",
+}
+mention_ref_methods = []
+action_id_methods = []
+theme_type_methods = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        i = 0
+        while i < len(lines):
+            if not lines[i].lstrip().startswith(".method"):
+                i += 1
+                continue
+            start = i
+            while i < len(lines) and not lines[i].strip().startswith(".end method"):
+                i += 1
+            if i >= len(lines):
+                break
+            body = lines[start:i + 1]
+            joined = "\\n".join(body)
+            if mention_ref_pattern.search(joined):
+                mention_ref_methods.append((str(path), start + 1, body))
+            found_ids = [f"{ident}={name}" for ident, name in action_ids.items()
+                         if re.search(r"(?i)(?:const(?:/\\w+)?\\s+[^,]+,\\s*|\\b){0}\\b".format(re.escape(ident)), joined)]
+            if found_ids:
+                action_id_methods.append((str(path), start + 1, found_ids, body))
+            if re.search(r"(?i)(ThemedColorDrawable|ThemedColorUtils|chat.?theme|thread.?theme|message.?theme)", joined):
+                theme_type_methods.append((str(path), start + 1, body))
+            i += 1
+
+def write_method_report(filename, entries, label):
+    with (OUT / filename).open("w", encoding="utf-8") as report:
+        seen = set()
+        for entry in entries:
+            rel, line_no, *rest = entry
+            body = rest[-1]
+            extra = rest[0] if len(rest) > 1 else None
+            key = (rel, line_no)
+            if key in seen:
+                continue
+            seen.add(key)
+            report.write(f"\\n===== {rel}:{line_no} [{extra if extra else label}] =====\\n")
+            report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+            report.write("\\n")
+
+write_method_report("mention-handler-reference-methods.txt", mention_ref_methods, "mention handler")
+write_method_report("feature-action-id-references.txt", action_id_methods, "action id")
+write_method_report("chat-theme-type-methods.txt", theme_type_methods, "theme type")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
