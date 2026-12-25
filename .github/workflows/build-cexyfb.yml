@@ -132,7 +132,17 @@ jobs:
       - name: Build pinned desktop Superpack decoder
         run: |
           chmod +x HushFacebook/gradlew
-          HushFacebook/gradlew -p HushFacebook/scripts/superpack-desktop installDist --no-daemon
+          cat > superpack-repositories.init.gradle <<'GRADLE'
+          allprojects {
+              repositories {
+                  maven { url = uri("https://maven.aliyun.com/repository/central") }
+                  maven { url = uri("https://repo.huaweicloud.com/repository/maven") }
+              }
+          }
+          GRADLE
+          HushFacebook/gradlew -p HushFacebook/scripts/superpack-desktop installDist \
+            --init-script "$PWD/superpack-repositories.init.gradle" \
+            --no-daemon --refresh-dependencies
 
       - name: Decode Superpack and verify every secondary DEX
         run: |
