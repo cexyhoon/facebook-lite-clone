@@ -140,6 +140,49 @@ for root in ROOTS:
             continue
 (OUT / "bloks-dispatch-strings.txt").write_text("\n".join(sorted(set(dispatch_strings))) + "\n", encoding="utf-8")
 
+# Capture complete native Bloks bridge/action-dispatch methods, not only string constants.
+# These methods show which action names are actually registered or executed locally.
+bridge_method_pattern = re.compile(
+    r"(?i)(MessagingBloksBridgeImpl|executeAction|execute_action|dispatchAction|"
+    r"dispatch_action|ActionDispatcher|UserAction|user_action|action_selector|"
+    r"actionSelector|BloksAction|bk\\.action\\.)"
+)
+bridge_methods = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        i = 0
+        while i < len(lines):
+            if not lines[i].lstrip().startswith(".method"):
+                i += 1
+                continue
+            start = i
+            while i < len(lines) and not lines[i].strip().startswith(".end method"):
+                i += 1
+            if i >= len(lines):
+                break
+            body = lines[start:i + 1]
+            joined = "\\n".join(body)
+            if bridge_method_pattern.search(joined):
+                bridge_methods.append((str(path), start + 1, body))
+            i += 1
+
+with (OUT / "bloks-dispatch-methods.txt").open("w", encoding="utf-8") as report:
+    seen = set()
+    for rel, line_no, body in bridge_methods:
+        key = (rel, line_no)
+        if key in seen:
+            continue
+        seen.add(key)
+        report.write(f"\\n===== {rel}:{line_no} =====\\n")
+        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
