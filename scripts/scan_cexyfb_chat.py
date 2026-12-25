@@ -246,7 +246,7 @@ for root in ROOTS:
             if i >= len(lines):
                 break
             body = lines[start:i + 1]
-            joined = "\\n".join(body)
+            joined = "\n".join(body)
             hits = sorted(set(route_pattern.findall(joined)))
             if hits:
                 route_methods.append((str(path), start + 1, hits, body))
@@ -259,9 +259,9 @@ with (OUT / "bloks-route-methods.txt").open("w", encoding="utf-8") as report:
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}:{line_no} [{', '.join(hits)}] =====\\n")
-        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-        report.write("\\n")
+        report.write(f"\n===== {rel}:{line_no} [{', '.join(hits)}] =====\n")
+        report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
