@@ -1,0 +1,323 @@
+name: Build CexyFB Chat Features APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      debuggable:
+        description: "Build a temporary debuggable APK for app_modules diagnostics"
+        required: true
+        type: boolean
+        default: false
+  pull_request:
+    branches: ['feature/cexyfb-chat-features']
+    paths:
+      - "Lite542-Full-Extract.zip"
+      - "scripts/prepare_lite1.py"
+      - ".github/workflows/build-lite1.yml"
+  push:
+    branches: ['feature/cexyfb-chat-features']
+    paths:
+      - "Lite542-Full-Extract.zip"
+      - "scripts/prepare_lite1.py"
+      - ".github/workflows/build-lite1.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [1]
+    env:
+      LITE_VARIANT: '1'
+      CEXYFB_PACKAGE: com.cexyhoon.cexyfb
+      CEXYFB_LABEL: CexyFB
+      APP_PACKAGE: com.cexyhoon.cexyfb
+      APP_NAME: CexyFB
+    steps:
+      - name: Checkout Lite1 repository
+        uses: actions/checkout@v7
+
+      - name: Checkout pinned Superpack decoder
+        uses: actions/checkout@v7
+        with:
+          repository: SysAdminDoc/HushFacebook
+          ref: 4c99ada00d7cf2d7f7d6fefa8406eb7aa9f7b0ec
+          path: HushFacebook
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager --install "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" version
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.CEXYFB_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CEXYFB_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret CEXYFB_KEYSTORE_PASSWORD"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
+          keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias cexyfb >/dev/null
+
+      - name: Reconstruct and validate Lite 542 source APK
+        run: |
+          python3 - <<'PY'
+          import os
+          import zipfile
+
+          archive = "Lite542-Full-Extract.zip"
+          root = "source-tree"
+          if not os.path.isfile(archive):
+              raise SystemExit(f"Missing source archive: {archive}")
+          os.makedirs(root, exist_ok=True)
+          with zipfile.ZipFile(archive) as bundle:
+              bad = bundle.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP entry: {bad}")
+              for item in bundle.infolist():
+                  name = item.filename
+                  if name.startswith("/") or ".." in name.split("/"):
+                      raise SystemExit(f"Unsafe path in source ZIP: {name}")
+                  bundle.extract(item, root)
+
+          required = (
+              "AndroidManifest.xml",
+              "classes.dex",
+              "assets/secondary-program-dex-jars/metadata.txt",
+              "assets/secondary-program-dex-jars/store-0.dex.spo",
+              "lib/arm64-v8a/libsuperpack-jni.so",
+          )
+          missing = [name for name in required if not os.path.isfile(os.path.join(root, name))]
+          if missing:
+              raise SystemExit("Source ZIP is missing required Lite 542 files: " + ", ".join(missing))
+
+          with zipfile.ZipFile("Lite-source.apk", "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as apk:
+              for base, dirs, files in os.walk(root):
+                  dirs.sort()
+                  for filename in sorted(files):
+                      path = os.path.join(base, filename)
+                      name = os.path.relpath(path, root).replace(os.sep, "/")
+                      apk.write(path, name)
+
+          print(f"Reconstructed Lite-source.apk ({os.path.getsize('Lite-source.apk')} bytes)")
+          metadata = os.path.join(root, "assets/secondary-program-dex-jars/metadata.txt")
+          with open(metadata, encoding="utf-8") as handle:
+              lines = [line.strip() for line in handle if line.strip()]
+          dex_lines = [line for line in lines if not line.startswith(".")]
+          if not dex_lines:
+              raise SystemExit("Lite 542 metadata contains no secondary DEX entries")
+          print("Superpack metadata:")
+          print("\n".join(lines))
+          PY
+          aapt dump badging Lite-source.apk | grep -F "versionName='542.0.0.7.103'"
+          aapt dump badging Lite-source.apk | grep -F "package: name='com.facebook.lite'"
+
+      - name: Build pinned desktop Superpack decoder
+        run: |
+          chmod +x HushFacebook/gradlew
+          HushFacebook/gradlew -p HushFacebook/scripts/superpack-desktop installDist --no-daemon
+
+      - name: Decode Superpack and verify every secondary DEX
+        run: |
+          mkdir -p decoded-dex
+          HushFacebook/scripts/superpack-desktop/build/install/superpack-desktop/bin/superpack-desktop \
+            "$PWD/source-tree/lib/arm64-v8a/libsuperpack-jni.so" \
+            "$PWD/source-tree/assets/secondary-program-dex-jars/store-0.dex.spo" \
+            "$PWD/source-tree/assets/secondary-program-dex-jars/metadata.txt" \
+            "$PWD/decoded-dex" | tee superpack-decode.log
+          grep -q '^VERIFIED ' superpack-decode.log
+          test -n "$(find decoded-dex -maxdepth 1 -type f -name 'secondary-*.dex' -print -quit)"
+
+      - name: Rewrite Lite 542 to storeless root-DEX layout
+        run: |
+          java -Xmx1g HushFacebook/scripts/superpack/hushfacebook/superpack/StorelessApk.java \
+            Lite-source.apk decoded-dex Lite-storeless.apk
+          python3 - <<'PY'
+          import zipfile
+
+          with zipfile.ZipFile("Lite-storeless.apk") as apk:
+              names = set(apk.namelist())
+              dex = sorted(
+                  (name for name in names if name.startswith("classes") and name.endswith(".dex") and "/" not in name),
+                  key=lambda name: 1 if name == "classes.dex" else int(name[7:-4]),
+              )
+              if len(dex) < 3 or dex[:3] != ["classes.dex", "classes2.dex", "classes3.dex"]:
+                  raise SystemExit(f"Expected root classes.dex/classes2.dex/classes3.dex, found: {dex}")
+              metadata = apk.read("assets/secondary-program-dex-jars/metadata.txt").decode("utf-8")
+              if metadata.strip():
+                  raise SystemExit(f"Lite 542 metadata must be empty after storeless conversion, got: {metadata!r}")
+              if "assets/secondary-program-dex-jars/store-0.dex.spo" in names:
+                  raise SystemExit("Superpack store still exists after conversion")
+              for name in dex:
+                  if not apk.read(name).startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid root DEX header: {name}")
+              print("Verified storeless layout:", ", ".join(dex))
+          PY
+
+      - name: Decode, patch and customize Lite variant
+        env:
+          CEXYFB_DEBUGGABLE: ${{ inputs.debuggable && '1' || '0' }}
+        run: |
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
+          printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
+          chmod +x apktool
+          ./apktool d -f Lite-storeless.apk -o decoded
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          config = Path("decoded/apktool.yml")
+          content = config.read_text(encoding="utf-8")
+          match = re.search(r"(?m)^doNotCompress:\s*(?:\n(?:[ \t]+.*|[ \t]*$))*", content)
+          if not match:
+              content = content.rstrip() + "\ndoNotCompress:\n- arsc\n"
+          else:
+              block = match.group(0)
+              if not re.search(r"(?m)^- arsc\s*$", block):
+                  content = content[:match.end()] + "- arsc\n" + content[match.end():]
+          config.write_text(content, encoding="utf-8")
+          if not re.search(r"(?m)^- arsc\s*$", config.read_text(encoding="utf-8")):
+              raise SystemExit("Failed to configure resources.arsc as uncompressed")
+          print("Configured Apktool to store resources.arsc without compression.")
+          PY
+          python3 scripts/prepare_lite1.py
+          ./apktool b --use-aapt2 decoded -o Lite1-unsigned.apk
+
+      - name: Upload provider Smali diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-smali-diagnostics-CexyFB
+          path: provider-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Verify rebuilt Lite package, DEX layout and native library
+        env:
+          APP_PACKAGE: ${{ env.APP_PACKAGE }}
+        run: |
+          ./apktool d --no-src -f Lite1-unsigned.apk -o verify-lite1
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          import zipfile
+
+          root = ET.parse("verify-lite1/AndroidManifest.xml").getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          import os
+          expected_package = os.environ["APP_PACKAGE"]
+          if root.get("package") != expected_package:
+              raise SystemExit(f"Wrong package name: {root.get('package')}")
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Manifest has no <application> element")
+          expected_debuggable = "${{ inputs.debuggable && 'true' || 'false' }}"
+          actual_debuggable = application.get(android + "debuggable", "false").lower()
+          if actual_debuggable != expected_debuggable:
+              raise SystemExit(f"Wrong application debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
+
+          collisions = []
+          for node in root.iter():
+              if node.tag in {"permission", "permission-tree", "permission-group"}:
+                  name = node.get(android + "name", "")
+                  if name == "com.facebook" or name.startswith("com.facebook."):
+                      collisions.append(name)
+          if collisions:
+              raise SystemExit("Duplicate Facebook permission declarations: " + ", ".join(collisions))
+
+          with zipfile.ZipFile("Lite1-unsigned.apk") as apk:
+              names = set(apk.namelist())
+              required = (
+                  "classes.dex",
+                  "classes2.dex",
+                  "classes3.dex",
+                  "assets/secondary-program-dex-jars/metadata.txt",
+                  "lib/arm64-v8a/libsuperpack-jni.so",
+              )
+              for item in required:
+                  if item not in names:
+                      raise SystemExit(f"Missing expected component: {item}")
+              if any(name.endswith(".spo") for name in names):
+                  raise SystemExit("Unexpected Superpack store remains in rebuilt APK")
+              metadata = apk.read("assets/secondary-program-dex-jars/metadata.txt").decode("utf-8")
+              if metadata.strip():
+                  raise SystemExit(f"Lite 542 metadata is not empty: {metadata!r}")
+              for dex in ("classes.dex", "classes2.dex", "classes3.dex"):
+                  if not apk.read(dex).startswith(b"dex\n"):
+                      raise SystemExit(f"Invalid DEX header: {dex}")
+              resource = apk.getinfo("resources.arsc")
+              if resource.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("resources.arsc is compressed; Android 11+ requires it uncompressed")
+          PY
+
+      - name: Align and sign APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.CEXYFB_KEYSTORE_PASSWORD }}
+        run: |
+          zipalign -f -v 4 Lite1-unsigned.apk Lite1-aligned.apk
+          zipalign -c -v 4 Lite1-aligned.apk
+          apksigner sign \
+            --ks lite1-release.keystore \
+            --ks-key-alias cexyfb \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD \
+            --out Lite1.apk Lite1-aligned.apk
+          apksigner verify --verbose Lite1.apk
+          zipalign -c -v 4 Lite1.apk
+          python3 - <<'PY'
+          import zipfile
+
+          with zipfile.ZipFile("Lite1.apk") as apk:
+              resource = apk.getinfo("resources.arsc")
+              if resource.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("Signed APK resources.arsc must remain uncompressed")
+              with open("Lite1.apk", "rb") as handle:
+                  handle.seek(resource.header_offset)
+                  header = handle.read(30)
+                  name_len = int.from_bytes(header[26:28], "little")
+                  extra_len = int.from_bytes(header[28:30], "little")
+                  data_offset = resource.header_offset + 30 + name_len + extra_len
+                  if data_offset % 4:
+                      raise SystemExit(f"resources.arsc data is not 4-byte aligned: offset {data_offset}")
+          print("Verified resources.arsc is uncompressed and 4-byte aligned after signing.")
+          PY
+          aapt dump badging Lite1.apk | head -3
+          cp Lite1.apk "Lite${LITE_VARIANT}.apk"
+
+      - name: Upload Lite APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lite${{ matrix.variant }}-APK-ARM64
+          path: Lite${{ matrix.variant }}.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish CexyFB APK release
+        if: github.event_name != 'pull_request' && inputs.debuggable != true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cexyfb-v542.0.0.7.103
+          name: CexyFB — Facebook Lite 542
+          body: |
+            Independent CexyFB app built from Facebook Lite 542.0.0.7.103.
+
+            Package: `com.cexyhoon.cexyfb`
+            Architecture: ARM64-v8a
+          files: Lite${{ matrix.variant }}.apk
+          fail_on_unmatched_files: true
+          make_latest: false
