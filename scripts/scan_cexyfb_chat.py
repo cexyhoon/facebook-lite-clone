@@ -430,19 +430,19 @@ for root in ROOTS:
             if i >= len(lines):
                 break
             body = lines[start:i + 1]
-            joined = "\\n".join(body)
+            joined = "\n".join(body)
             if re.search(r"(?i)(getMentionHandler|LX/3cf;->|LiteEditTextView;->getMentionHandler)", joined):
                 mention_callsites.append((str(path), start + 1, body))
             if path.name == "2ZG.smali" and ".packed-switch" in joined:
                 # Record each factory method independently, preserving its own
                 # selector-to-class table. No action-name inference is made.
                 labels = []
-                for m in re.finditer(r"(?m)^\\s*:pswitch_([0-9a-f]+)\\s*$", joined):
+                for m in re.finditer(r"(?m)^\s*:pswitch_([0-9a-f]+)\s*$", joined):
                     selector = int(m.group(1), 16)
                     tail = joined[m.end():]
-                    stop = re.search(r"(?m)^\\s*(?::pswitch_[0-9a-f]+|\\.end method|\\.packed-switch|\\.end packed-switch)", tail)
+                    stop = re.search(r"(?m)^\s*(?::pswitch_[0-9a-f]+|\.end method|\.packed-switch|\.end packed-switch)", tail)
                     block = tail[:stop.start()] if stop else tail
-                    classes = re.findall(r"new-instance\\s+\\w+,\\s+(LX/[A-Za-z0-9_$]+;)", block)
+                    classes = re.findall(r"new-instance\s+\w+,\s+(LX/[A-Za-z0-9_$]+;)", block)
                     if classes:
                         labels.append((selector, classes))
                 if labels:
@@ -459,7 +459,7 @@ for root in ROOTS:
             lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
-        if any(re.search(r"\\.class\\b.*" + re.escape(cls), "\\n".join(lines)) for cls in bump_action_classes):
+        if any(re.search(r"\.class\b.*" + re.escape(cls), "\\n".join(lines)) for cls in bump_action_classes):
             pass
 
 def write_simple_methods(filename, entries):
@@ -470,20 +470,20 @@ def write_simple_methods(filename, entries):
             if key in seen:
                 continue
             seen.add(key)
-            report.write(f"\\n===== {rel}:{line_no} =====\\n")
-            report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-            report.write("\\n")
+            report.write(f"\n===== {rel}:{line_no} =====\n")
+            report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+            report.write("\n")
 
 write_simple_methods("mention-core-all-methods.txt", mention_core_methods)
 write_simple_methods("mention-integration-call-sites.txt", mention_callsites)
 with (OUT / "static-di-factory-index.txt").open("w", encoding="utf-8") as report:
     for rel, line_no, signature, entries in static_di_factory_methods:
-        report.write(f"\\n===== {rel}:{line_no} {signature} =====\\n")
+        report.write(f"\n===== {rel}:{line_no} {signature} =====\n")
         for selector, classes in entries:
-            report.write(f"selector=0x{selector:02x} classes={','.join(classes)}\\n")
+            report.write(f"selector=0x{selector:02x} classes={','.join(classes)}\n")
 # Explicitly empty legacy files prevent old misleading interpretations.
 (OUT / "bump-static-di-map.txt").write_text(
-    "Not mapped: action IDs and Static-DI selectors are separate namespaces.\\n",
+    "Not mapped: action IDs and Static-DI selectors are separate namespaces.\n",
     encoding="utf-8",
 )
 (OUT / "bump-action-class-methods.txt").write_text("", encoding="utf-8")
