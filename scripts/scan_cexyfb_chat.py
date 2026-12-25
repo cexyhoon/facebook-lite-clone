@@ -9,12 +9,12 @@ OUT = Path("chat-diagnostics")
 OUT.mkdir(parents=True, exist_ok=True)
 TEXT_SUFFIXES = {".smali", ".xml", ".json", ".txt", ".js", ".html", ".properties", ".yaml", ".yml"}
 FEATURES = {
-    "bump": re.compile(r"(?i)(?<![a-z0-9_])(bump|nudge)(?![a-z0-9_])"),
+    "bump": re.compile(r"(?i)(?<![a-z0-9_])(bump|unbump|nudge|longpressinbox)(?![a-z0-9_])"),
     "mention": re.compile(r"(?i)(user_mention|mention_user|mention_people|message_mention|tagged_user|(?<![a-z0-9_])mention(?![a-z0-9_]))"),
-    "chat_theme": re.compile(r"(?i)(thread.?theme|chat.?theme|message.?theme|theme.?color|theme.?id|messenger.?theme)"),
+    "chat_theme": re.compile(r"(?i)(thread.?theme|chat.?theme|message.?theme|theme.?color|theme.?id|messenger.?theme|themed.?color|color.?theme|chat.?background|thread.?background)"),
 }
-OP_HINT = re.compile(r"(?i)(messag|thread|messenger|chat|theme|mention|bump|nudge)")
-PATH_HINT = re.compile(r"(?i)(chat|messag|thread|inbox|composer|theme|mention)")
+OP_HINT = re.compile(r"(?i)(messag|thread|messenger|chat|theme|mention|bump|unbump|nudge)")
+PATH_HINT = re.compile(r"(?i)(chat|messag|thread|inbox|composer|theme|mention|nudge|bump)")
 MAX_CONTEXT = 5000
 counts = {key: 0 for key in FEATURES}
 path_hits = set()
@@ -37,6 +37,12 @@ for root in ROOTS:
             lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
         except OSError:
             continue
+        # Collect relevant Bloks route IDs and telemetry/event constants.
+        if "BundledAppIdsImpl.smali" in rel:
+            for line in lines:
+                value = re.search(r'"([^"]+)"', line)
+                if value and re.search(r"(?i)(messag|thread|chat|mention|bump|unbump|nudge|theme)", value.group(1)):
+                    feature_event_strings.add(value.group(1))
         # Capture full Smali methods containing feature keywords; short line windows
         # are insufficient to identify the owning UI/action handler.
         if path.suffix.lower() == ".smali":
@@ -74,6 +80,7 @@ with (OUT / "keyword-context.txt").open("w", encoding="utf-8") as report:
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
+feature_event_strings = set()
 for root in ROOTS:
     if not root.exists():
         continue
@@ -110,6 +117,11 @@ with (OUT / "feature-methods.txt").open("w", encoding="utf-8") as report:
         report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
         report.write("\n")
 
+(OUT / "feature-event-and-route-strings.txt").write_text(
+    "\n".join(sorted(feature_event_strings)) + ("\n" if feature_event_strings else ""),
+    encoding="utf-8",
+)
+
 (OUT / "bundled-chat-app-ids.txt").write_text(
     "\n".join(sorted(bundled_app_ids)) + ("\n" if bundled_app_ids else ""),
     encoding="utf-8",
@@ -119,6 +131,7 @@ summary = [
     *(f"{key}: {value}" for key, value in counts.items()),
     f"Path-name candidates: {len(path_hits)}",
     f"Persisted chat/message operation names: {len(operation_names)}",
+    f"Feature event/route string candidates: {len(feature_event_strings)}",
     "Reconnaissance only; no chat behavior was patched.",
 ]
 (OUT / "scan-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
