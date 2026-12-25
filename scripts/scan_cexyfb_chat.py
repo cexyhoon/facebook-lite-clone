@@ -482,7 +482,7 @@ if bump_action_classes:
                     break
                 body = lines[start:i + 1]
                 joined = "\n".join(body)
-                if any(cls in str(path).replace(".", ";") for cls in bump_action_classes):
+                if any(path.stem == cls.split("/")[-1].rstrip(";") for cls in bump_action_classes):
                     bump_class_methods.append((str(path), start + 1, body))
                 if any(re.search(re.escape(cls) + r"-><init>|new-instance\s+\w+,\s+" + re.escape(cls), joined) for cls in bump_action_classes):
                     bump_class_callsites.append((str(path), start + 1, body))
