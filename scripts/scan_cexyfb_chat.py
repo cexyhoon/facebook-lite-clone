@@ -360,11 +360,11 @@ for root in ROOTS:
             if i >= len(lines):
                 break
             body = lines[start:i + 1]
-            joined = "\\n".join(body)
+            joined = "\n".join(body)
             if mention_ref_pattern.search(joined):
                 mention_ref_methods.append((str(path), start + 1, body))
             found_ids = [f"{ident}={name}" for ident, name in action_ids.items()
-                         if re.search(r"(?i)(?:const(?:/\\w+)?\\s+[^,]+,\\s*|\\b){0}\\b".format(re.escape(ident)), joined)]
+                         if re.search(re.escape(ident), joined)]
             if found_ids:
                 action_id_methods.append((str(path), start + 1, found_ids, body))
             if re.search(r"(?i)(ThemedColorDrawable|ThemedColorUtils|chat.?theme|thread.?theme|message.?theme)", joined):
@@ -382,9 +382,9 @@ def write_method_report(filename, entries, label):
             if key in seen:
                 continue
             seen.add(key)
-            report.write(f"\\n===== {rel}:{line_no} [{extra if extra else label}] =====\\n")
-            report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
-            report.write("\\n")
+            report.write(f"\n===== {rel}:{line_no} [{extra if extra else label}] =====\n")
+            report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+            report.write("\n")
 
 write_method_report("mention-handler-reference-methods.txt", mention_ref_methods, "mention handler")
 write_method_report("feature-action-id-references.txt", action_id_methods, "action id")
