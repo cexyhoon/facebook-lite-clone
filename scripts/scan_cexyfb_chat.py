@@ -215,9 +215,9 @@ with (OUT / "bloks-exact-bridge-hits.txt").open("w", encoding="utf-8") as report
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}: method line {method_line}, exact hit line {hit_line} =====\\n")
-        report.write("\\n".join(f"{method_line + offset}: {line}" for offset, line in enumerate(body)))
-        report.write("\\n")
+        report.write(f"\n===== {rel}: method line {method_line}, exact hit line {hit_line} =====\n")
+        report.write("\n".join(f"{method_line + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
