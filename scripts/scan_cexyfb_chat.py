@@ -219,6 +219,50 @@ with (OUT / "bloks-exact-bridge-hits.txt").open("w", encoding="utf-8") as report
         report.write("\n".join(f"{method_line + offset}: {line}" for offset, line in enumerate(body)))
         report.write("\n")
 
+# Extract exact Messenger route-owning methods. A route in the bundled-ID registry
+# is only a supported screen identifier; the method body shows where it is used.
+route_pattern = re.compile(
+    r"com\\.bloks\\.www\\.fblite\\.messaging\\."
+    r"(?:inbox\\.screen|thread\\.screen|thread\\.settings|"
+    r"thread\\.message\\.bottom\\.sheet|thread\\.settings\\.[a-z.]+)"
+)
+route_methods = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        i = 0
+        while i < len(lines):
+            if not lines[i].lstrip().startswith(".method"):
+                i += 1
+                continue
+            start = i
+            while i < len(lines) and not lines[i].strip().startswith(".end method"):
+                i += 1
+            if i >= len(lines):
+                break
+            body = lines[start:i + 1]
+            joined = "\\n".join(body)
+            hits = sorted(set(route_pattern.findall(joined)))
+            if hits:
+                route_methods.append((str(path), start + 1, hits, body))
+            i += 1
+
+with (OUT / "bloks-route-methods.txt").open("w", encoding="utf-8") as report:
+    seen = set()
+    for rel, line_no, hits, body in route_methods:
+        key = (rel, line_no)
+        if key in seen:
+            continue
+        seen.add(key)
+        report.write(f"\\n===== {rel}:{line_no} [{', '.join(hits)}] =====\\n")
+        report.write("\\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
+        report.write("\\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
