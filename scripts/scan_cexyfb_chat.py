@@ -288,7 +288,7 @@ for root in ROOTS:
                     continue
                 registry_paths.add(str(path))
                 for prior in reversed(lines[max(0, i - 14):i]):
-                    value = re.search(r"const(?:/16|/4)?\\s+[\\w]+,\\s*(0x[0-9a-fA-F]+)", prior)
+                    value = re.search(r"const(?:/16|/4)?\s+[\w]+,\s*(0x[0-9a-fA-F]+)", prior)
                     if value:
                         registry_ids[action_name] = value.group(1).lower()
                         break
@@ -306,7 +306,7 @@ for root in ROOTS:
             continue
         for i, line in enumerate(lines):
             matched = [name for name, value in registry_ids.items()
-                       if re.search(r"(?i)\\b" + re.escape(value) + r"\\b", line)]
+                       if re.search(r"(?i)\b" + re.escape(value) + r"\b", line)]
             if matched:
                 start_line = i
                 while start_line >= 0 and not lines[start_line].lstrip().startswith(".method"):
@@ -318,17 +318,17 @@ for root in ROOTS:
                 id_references.append((str(path), i + 1, matched, body))
 
 with (OUT / "feature-action-id-references.txt").open("w", encoding="utf-8") as report:
-    report.write("Action registry IDs (name-to-numeric-ID mapping):\\n")
+    report.write("Action registry IDs (name-to-numeric-ID mapping):\n")
     for name, value in sorted(registry_ids.items()):
-        report.write(f"{name} = {value}\\n")
+        report.write(f"{name} = {value}\n")
     seen = set()
     for rel, line_no, names, body in id_references:
         key = (rel, line_no)
         if key in seen:
             continue
         seen.add(key)
-        report.write(f"\\n===== {rel}:{line_no} [{', '.join(names)}] =====\\n")
-        report.write("\\n".join(body) + "\\n")
+        report.write(f"\n===== {rel}:{line_no} [{', '.join(names)}] =====\n")
+        report.write("\n".join(body) + "\n")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
