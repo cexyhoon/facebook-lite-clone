@@ -72,7 +72,7 @@ jobs:
           test -n "$KEYSTORE_B64" || { echo "::error::Set repository secret LITE1_KEYSTORE_BASE64"; exit 1; }
           test -n "$KEYSTORE_PASSWORD" || { echo "::error::Set repository secret LITE1_KEYSTORE_PASSWORD"; exit 1; }
           printf '%s' "$KEYSTORE_B64" | base64 --decode > lite1-release.keystore
-          keytool -list -keystore cexyfb-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
+          keytool -list -keystore lite1-release.keystore -storepass "$KEYSTORE_PASSWORD" -alias lite1 >/dev/null
 
       - name: Reconstruct and validate Lite 542 source APK
         run: |
@@ -271,8 +271,8 @@ jobs:
           zipalign -f -v 4 cexyfb-unsigned.apk cexyfb-aligned.apk
           zipalign -c -v 4 cexyfb-aligned.apk
           apksigner sign \
-            --ks cexyfb-release.keystore \
-            --ks-key-alias cexyfb \
+            --ks lite1-release.keystore \
+            --ks-key-alias lite1 \
             --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD \
             --out cexyfb.apk cexyfb-aligned.apk
