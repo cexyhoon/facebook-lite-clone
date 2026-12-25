@@ -84,7 +84,7 @@ with (OUT / "keyword-context.txt").open("w", encoding="utf-8") as report:
 asset_inventory = []
 asset_string_hits = []
 asset_roots = [Path("source-tree/assets"), Path("decoded/assets")]
-asset_pattern = re.compile(rb"(?i)(bump|unbump|nudge|mention|thread.?theme|chat.?theme|message.?theme|messaging\\.thread\\.screen|useraction|action\\.selector)")
+asset_pattern = re.compile(rb"(?i)(bump|unbump|nudge|mention|thread.?theme|chat.?theme|message.?theme|messaging\.thread\.screen|useraction|action\.selector)")
 for asset_root in asset_roots:
     if not asset_root.exists():
         continue
@@ -99,12 +99,12 @@ for asset_root in asset_roots:
         except OSError:
             continue
         if re.search(r"(?i)(bloks|messag|thread|chat|bundle|module)", str(asset)):
-            asset_inventory.append(f"{asset}\\t{size} bytes")
+            asset_inventory.append(f"{asset}\t{size} bytes")
         for match in asset_pattern.finditer(raw):
             start = max(0, match.start() - 120)
             end = min(len(raw), match.end() + 180)
             snippet = raw[start:end].decode("utf-8", "replace")
-            snippet = re.sub(r"[^\\x20-\\x7e\\t]", " ", snippet)
+            snippet = re.sub(r"[^\\x20-\\x7e\t]", " ", snippet)
             asset_string_hits.append((str(asset), match.group(0).decode("ascii", "replace"), snippet))
             if len(asset_string_hits) >= 12000:
                 break
@@ -112,7 +112,7 @@ for asset_root in asset_roots:
             break
     if len(asset_string_hits) >= 12000:
         break
-(OUT / "bloks-asset-inventory.txt").write_text("\\n".join(sorted(set(asset_inventory))) + "\\n", encoding="utf-8")
+(OUT / "bloks-asset-inventory.txt").write_text("\n".join(sorted(set(asset_inventory))) + "\n", encoding="utf-8")
 with (OUT / "bloks-embedded-action-strings.txt").open("w", encoding="utf-8") as report:
     seen_asset_hits = set()
     for asset, token, snippet in asset_string_hits:
@@ -120,7 +120,25 @@ with (OUT / "bloks-embedded-action-strings.txt").open("w", encoding="utf-8") as 
         if key in seen_asset_hits:
             continue
         seen_asset_hits.add(key)
-        report.write(f"\\n===== {asset} [{token}] =====\\n{snippet}\\n")
+        report.write(f"\n===== {asset} [{token}] =====\n{snippet}\n")
+
+# Capture the native Bloks route/action dispatch vocabulary and its owning Smali locations.
+dispatch_strings = []
+dispatch_pattern = re.compile(r'(?i)(bloks|useraction|action.?selector|route.?id|dispatch.?action|execute.?action|graphql.?mutation|thread.?screen)')
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            for line_no, line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                if "const-string" not in line:
+                    continue
+                value = re.search(r'"([^"]+)"', line)
+                if value and dispatch_pattern.search(value.group(1)):
+                    dispatch_strings.append(f"{path}:{line_no}: {value.group(1)}")
+        except OSError:
+            continue
+(OUT / "bloks-dispatch-strings.txt").write_text("\\n".join(sorted(set(dispatch_strings))) + "\\n", encoding="utf-8")
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
