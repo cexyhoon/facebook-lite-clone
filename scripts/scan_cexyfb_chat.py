@@ -21,6 +21,7 @@ path_hits = set()
 contexts = []
 feature_methods = []
 bundled_app_ids = set()
+feature_event_strings = set()
 
 for root in ROOTS:
     if not root.exists():
@@ -80,7 +81,6 @@ with (OUT / "keyword-context.txt").open("w", encoding="utf-8") as report:
 
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
-feature_event_strings = set()
 for root in ROOTS:
     if not root.exists():
         continue
