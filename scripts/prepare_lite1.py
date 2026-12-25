@@ -116,8 +116,8 @@ for smali_root in glob.glob(os.path.join(ROOT, "smali*")):
 # auth bundles, registration tokens, message payloads, or sender identities.
 def fbns_log_marker(tag_reg, message_reg, message):
     return (
-        f'    const-string {tag_reg}, "Lite1FBNSDiag"\\n'
-        f'    const-string {message_reg}, "{message}"\\n'
+        f'    const-string {tag_reg}, "Lite1FBNSDiag"\n'
+        f'    const-string {message_reg}, "{message}"\n'
         f'    invoke-static {{{tag_reg}, {message_reg}}}, '
         'Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I'
     )
@@ -151,7 +151,7 @@ def patch_fbns_method(path_suffix, signature, old_locals, new_locals, markers):
             raise SystemExit(
                 f"Expected one FBNS anchor in {signature}: {anchor!r}; found {method.count(anchor)}"
             )
-        method = method.replace(anchor, anchor + "\\n" + marker, 1)
+        method = method.replace(anchor, anchor + "\n" + marker, 1)
     source = source[:start] + method + source[end:]
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(source)
@@ -169,7 +169,7 @@ patch_fbns_method(
             fbns_log_marker("v17", "v18", "register_caller_identity_extracted"),
         ),
         (
-            "    :cond_14\\n",
+            "    :cond_14\n",
             fbns_log_marker("v17", "v18", "register_identity_accepted"),
         ),
         (
@@ -186,7 +186,7 @@ patch_fbns_method(
     [
         (".locals 14", fbns_log_marker("v14", "v15", "registration_intent_enter")),
         (
-            "    move-result-object v11\\n",
+            "    move-result-object v11\n",
             fbns_log_marker("v14", "v15", "registration_extras_loaded"),
         ),
     ],
@@ -203,15 +203,15 @@ patch_fbns_method(
             fbns_log_marker("v12", "v13", "mqtt_publish_attempt"),
         ),
         (
-            "    :goto_1\\n    const-string/jumbo v7, \"reg_fail\"",
+            "    :goto_1\n    const-string/jumbo v7, \"reg_fail\"",
             fbns_log_marker("v12", "v13", "mqtt_publish_failed"),
         ),
         (
-            "    :cond_2\\n    const-string/jumbo v7, \"reg_fail\"",
+            "    :cond_2\n    const-string/jumbo v7, \"reg_fail\"",
             fbns_log_marker("v12", "v13", "registration_invalid_input"),
         ),
         (
-            "    :cond_3\\n    return-void",
+            "    :cond_3\n    return-void",
             fbns_log_marker("v12", "v13", "mqtt_publish_accepted"),
         ),
     ],
