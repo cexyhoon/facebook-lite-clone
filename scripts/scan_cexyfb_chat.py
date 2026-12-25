@@ -263,6 +263,73 @@ with (OUT / "bloks-route-methods.txt").open("w", encoding="utf-8") as report:
         report.write("\n".join(f"{line_no + offset}: {line}" for offset, line in enumerate(body)))
         report.write("\n")
 
+
+# Resolve feature action names to their numeric Bloks registry IDs, then search
+# for those IDs outside the generated registry to locate local dispatch/handlers.
+action_names = (
+    "bk.action.fblite.FetchLocalMentionSuggestions",
+    "bk.action.fblite.msg.ExpireNewFriendBumpThread",
+    "bk.action.fblite.msg.VerifyBumpedCommunityChatThreads",
+    "msg.action.msyslite.MuteMention",
+)
+registry_ids = {}
+registry_path = None
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("1pi.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            for action_name in action_names:
+                if action_name not in line:
+                    continue
+                registry_path = str(path)
+                for prior in reversed(lines[max(0, i - 12):i]):
+                    value = re.search(r"const(?:/16|/4)?\\s+\\w+,\\s*(0x[0-9a-fA-F]+)", prior)
+                    if value:
+                        registry_ids[action_name] = value.group(1).lower()
+                        break
+
+id_references = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        if registry_path and str(path) == registry_path:
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines):
+            matched = [name for name, value in registry_ids.items()
+                       if re.search(r"(?i)\\b" + re.escape(value) + r"\\b", line)]
+            if matched:
+                start = i
+                while start >= 0 and not lines[start].lstrip().startswith(".method"):
+                    start -= 1
+                end = i
+                while end < len(lines) and not lines[end].strip().startswith(".end method"):
+                    end += 1
+                body = lines[start:end + 1] if start >= 0 and end < len(lines) else lines[max(0, i-4):i+5]
+                id_references.append((str(path), i + 1, matched, body))
+
+with (OUT / "feature-action-id-references.txt").open("w", encoding="utf-8") as report:
+    report.write("Action registry IDs (generated name-to-ID mapping):\\n")
+    for name, value in sorted(registry_ids.items()):
+        report.write(f"{name} = {value}\\n")
+    seen = set()
+    for rel, line_no, names, body in id_references:
+        key = (rel, line_no)
+        if key in seen:
+            continue
+        seen.add(key)
+        report.write(f"\\n===== {rel}:{line_no} [{', '.join(names)}] =====\\n")
+        report.write("\\n".join(body) + "\\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
