@@ -32,8 +32,12 @@ else:
 # The diagnostics provider is injected only into explicitly requested debug APKs.
 # It writes app-private structural traces; it never reads message/input text.
 diagnostics_provider = "com.cexyhoon.cexyfb.diag.RuntimeDiagnosticsProvider"
+diagnostics_activity = "com.cexyhoon.cexyfb.diag.RuntimeDiagnosticsActivity"
 for node in list(application.findall("provider")):
     if node.get(ANDROID + "name") == diagnostics_provider:
+        application.remove(node)
+for node in list(application.findall("activity")):
+    if node.get(ANDROID + "name") == diagnostics_activity:
         application.remove(node)
 if debuggable:
     ET.SubElement(application, "provider", {
@@ -43,7 +47,16 @@ if debuggable:
         ANDROID + "enabled": "true",
         ANDROID + "initOrder": "100",
     })
-    print("Enabled embedded runtime diagnostics provider (debug APK only).")
+    activity = ET.SubElement(application, "activity", {
+        ANDROID + "name": diagnostics_activity,
+        ANDROID + "label": "CexyFB Diagnostics",
+        ANDROID + "exported": "true",
+        ANDROID + "excludeFromRecents": "false",
+    })
+    intent_filter = ET.SubElement(activity, "intent-filter")
+    ET.SubElement(intent_filter, "action", {ANDROID + "name": "android.intent.action.MAIN"})
+    ET.SubElement(intent_filter, "category", {ANDROID + "name": "android.intent.category.LAUNCHER"})
+    print("Enabled embedded runtime diagnostics provider and launcher screen (debug APK only).")
 manifest.attrib.pop(ANDROID + "sharedUserId", None)
 manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
