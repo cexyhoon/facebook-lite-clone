@@ -298,10 +298,19 @@ jobs:
               node for node in application.findall("provider")
               if node.get(android + "name") == diag_name
           ]
+          diag_activity = "com.cexyhoon.cexyfb.diag.RuntimeDiagnosticsActivity"
+          diag_activities = [
+              node for node in application.findall("activity")
+              if node.get(android + "name") == diag_activity
+          ]
           if expected_debuggable == "true" and len(diag_providers) != 1:
               raise SystemExit("Debug APK must declare exactly one runtime diagnostics provider")
           if expected_debuggable != "true" and diag_providers:
               raise SystemExit("Release APK must not declare the runtime diagnostics provider")
+          if expected_debuggable == "true" and len(diag_activities) != 1:
+              raise SystemExit("Debug APK must declare exactly one diagnostics launcher activity")
+          if expected_debuggable != "true" and diag_activities:
+              raise SystemExit("Release APK must not declare the diagnostics launcher activity")
 
           collisions = []
           for node in root.iter():
