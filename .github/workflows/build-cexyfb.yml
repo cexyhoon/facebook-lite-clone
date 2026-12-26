@@ -183,7 +183,7 @@ jobs:
 
       - name: Decode, patch and customize Lite variant
         env:
-          CEXYFB_DEBUGGABLE: ${{ inputs.debuggable && '1' || '0' }}
+          CEXYFB_DEBUGGABLE: ${{ (inputs.debuggable == true || github.event_name == 'push') && '1' || '0' }}
         run: |
           wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -O apktool.jar
           printf '#!/bin/sh\nexec java -jar "$PWD/apktool.jar" "$@"\n' > apktool
@@ -212,7 +212,7 @@ jobs:
           ./apktool b --use-aapt2 decoded -o cexyfb-unsigned.apk
 
       - name: Embed runtime diagnostics in debug APK
-        if: inputs.debuggable == true
+        if: inputs.debuggable == true || github.event_name == 'push'
         run: |
           set -euo pipefail
           ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
@@ -288,7 +288,7 @@ jobs:
           application = root.find("application")
           if application is None:
               raise SystemExit("Manifest has no <application> element")
-          expected_debuggable = "${{ inputs.debuggable && 'true' || 'false' }}"
+          expected_debuggable = "${{ (inputs.debuggable == true || github.event_name == 'push') && 'true' || 'false' }}"
           actual_debuggable = application.get(android + "debuggable", "false").lower()
           if actual_debuggable != expected_debuggable:
               raise SystemExit(f"Wrong application debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
@@ -383,7 +383,7 @@ jobs:
           retention-days: 30
 
       - name: Publish CexyFB APK release
-        if: github.event_name != 'pull_request' && inputs.debuggable != true
+        if: github.event_name == 'workflow_dispatch' && inputs.debuggable != true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: cexyfb-v542.0.0.7.103
