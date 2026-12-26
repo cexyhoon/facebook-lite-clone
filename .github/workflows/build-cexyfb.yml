@@ -60,7 +60,7 @@ jobs:
 
       - name: Install Android build tools
         run: |
-          sdkmanager --install "build-tools;35.0.0"
+          sdkmanager --install "build-tools;35.0.0" "platforms;android-36"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" version
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" version
@@ -211,6 +211,47 @@ jobs:
           python3 scripts/scan_cexyfb_chat.py
           ./apktool b --use-aapt2 decoded -o cexyfb-unsigned.apk
 
+      - name: Embed runtime diagnostics in debug APK
+        if: inputs.debuggable == true
+        run: |
+          set -euo pipefail
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          D8="$ANDROID_HOME/build-tools/35.0.0/d8"
+          test -f "$ANDROID_JAR"
+          test -x "$D8"
+          mkdir -p runtime-diagnostics-classes runtime-diagnostics-dex
+          javac -source 8 -target 8 -classpath "$ANDROID_JAR" \
+            -d runtime-diagnostics-classes \
+            scripts/runtime-diagnostics/RuntimeDiagnosticsProvider.java
+          jar cf runtime-diagnostics.jar -C runtime-diagnostics-classes .
+          "$D8" --min-api 26 --lib "$ANDROID_JAR" \
+            --output runtime-diagnostics-dex runtime-diagnostics.jar
+          test -s runtime-diagnostics-dex/classes.dex
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("cexyfb-unsigned.apk") as apk:
+              if "classes4.dex" in apk.namelist():
+                  raise SystemExit("Refusing to overwrite an existing classes4.dex")
+          with open("runtime-diagnostics-dex/classes.dex", "rb") as source:
+              dex = source.read()
+          if not dex.startswith(b"dex\\n"):
+              raise SystemExit("D8 output is not a valid DEX file")
+          with open("classes4.dex", "wb") as output:
+              output.write(dex)
+          PY
+          zip -0 -q cexyfb-unsigned.apk classes4.dex
+          rm classes4.dex
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("cexyfb-unsigned.apk") as apk:
+              info = apk.getinfo("classes4.dex")
+              if info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("Runtime diagnostics DEX must be stored uncompressed")
+              if not apk.read("classes4.dex").startswith(b"dex\\n"):
+                  raise SystemExit("Embedded runtime diagnostics DEX is invalid")
+          print("Embedded debug-only runtime diagnostics as classes4.dex")
+          PY
+
       - name: Upload provider Smali diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -251,6 +292,15 @@ jobs:
           actual_debuggable = application.get(android + "debuggable", "false").lower()
           if actual_debuggable != expected_debuggable:
               raise SystemExit(f"Wrong application debuggable flag: expected {expected_debuggable}, got {actual_debuggable}")
+          diag_name = "com.cexyhoon.cexyfb.diag.RuntimeDiagnosticsProvider"
+          diag_providers = [
+              node for node in application.findall("provider")
+              if node.get(android + "name") == diag_name
+          ]
+          if expected_debuggable == "true" and len(diag_providers) != 1:
+              raise SystemExit("Debug APK must declare exactly one runtime diagnostics provider")
+          if expected_debuggable != "true" and diag_providers:
+              raise SystemExit("Release APK must not declare the runtime diagnostics provider")
 
           collisions = []
           for node in root.iter():
@@ -281,6 +331,11 @@ jobs:
               for dex in ("classes.dex", "classes2.dex", "classes3.dex"):
                   if not apk.read(dex).startswith(b"dex\n"):
                       raise SystemExit(f"Invalid DEX header: {dex}")
+              if expected_debuggable == "true":
+                  if "classes4.dex" not in names or not apk.read("classes4.dex").startswith(b"dex\\n"):
+                      raise SystemExit("Debug APK is missing the embedded runtime diagnostics DEX")
+              elif "classes4.dex" in names:
+                  raise SystemExit("Release APK unexpectedly contains runtime diagnostics DEX")
               resource = apk.getinfo("resources.arsc")
               if resource.compress_type != zipfile.ZIP_STORED:
                   raise SystemExit("resources.arsc is compressed; Android 11+ requires it uncompressed")
