@@ -222,7 +222,8 @@ jobs:
           mkdir -p runtime-diagnostics-classes runtime-diagnostics-dex
           javac -source 8 -target 8 -classpath "$ANDROID_JAR" \
             -d runtime-diagnostics-classes \
-            scripts/runtime-diagnostics/RuntimeDiagnosticsProvider.java
+            scripts/runtime-diagnostics/RuntimeDiagnosticsProvider.java \
+            scripts/runtime-diagnostics/RuntimeDiagnosticsActivity.java
           jar cf runtime-diagnostics.jar -C runtime-diagnostics-classes .
           "$D8" --min-api 26 --lib "$ANDROID_JAR" \
             --output runtime-diagnostics-dex runtime-diagnostics.jar
