@@ -14,6 +14,7 @@ on:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_cexyfb.py"
       - "scripts/scan_cexyfb_chat.py"
+      - "scripts/runtime-diagnostics/**"
       - ".github/workflows/build-cexyfb.yml"
   push:
     branches: ['feature/cexyfb-chat-features']
@@ -21,6 +22,7 @@ on:
       - "Lite542-Full-Extract.zip"
       - "scripts/prepare_cexyfb.py"
       - "scripts/scan_cexyfb_chat.py"
+      - "scripts/runtime-diagnostics/**"
       - ".github/workflows/build-cexyfb.yml"
 
 permissions:
