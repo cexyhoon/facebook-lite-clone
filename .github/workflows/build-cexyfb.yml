@@ -234,7 +234,7 @@ jobs:
                   raise SystemExit("Refusing to overwrite an existing classes4.dex")
           with open("runtime-diagnostics-dex/classes.dex", "rb") as source:
               dex = source.read()
-          if not dex.startswith(b"dex\\n"):
+          if not dex.startswith(b"dex\n"):
               raise SystemExit("D8 output is not a valid DEX file")
           with open("classes4.dex", "wb") as output:
               output.write(dex)
@@ -247,7 +247,7 @@ jobs:
               info = apk.getinfo("classes4.dex")
               if info.compress_type != zipfile.ZIP_STORED:
                   raise SystemExit("Runtime diagnostics DEX must be stored uncompressed")
-              if not apk.read("classes4.dex").startswith(b"dex\\n"):
+              if not apk.read("classes4.dex").startswith(b"dex\n"):
                   raise SystemExit("Embedded runtime diagnostics DEX is invalid")
           print("Embedded debug-only runtime diagnostics as classes4.dex")
           PY
@@ -332,7 +332,7 @@ jobs:
                   if not apk.read(dex).startswith(b"dex\n"):
                       raise SystemExit(f"Invalid DEX header: {dex}")
               if expected_debuggable == "true":
-                  if "classes4.dex" not in names or not apk.read("classes4.dex").startswith(b"dex\\n"):
+                  if "classes4.dex" not in names or not apk.read("classes4.dex").startswith(b"dex\n"):
                       raise SystemExit("Debug APK is missing the embedded runtime diagnostics DEX")
               elif "classes4.dex" in names:
                   raise SystemExit("Release APK unexpectedly contains runtime diagnostics DEX")
