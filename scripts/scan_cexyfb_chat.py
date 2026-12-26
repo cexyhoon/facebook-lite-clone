@@ -488,6 +488,84 @@ with (OUT / "static-di-factory-index.txt").open("w", encoding="utf-8") as report
 )
 (OUT / "bump-action-class-methods.txt").write_text("", encoding="utf-8")
 (OUT / "bump-action-class-call-sites.txt").write_text("", encoding="utf-8")
+
+# Trace the concrete classes surrounding the native mention widget. This helps
+# distinguish generic LiteEditTextView wiring from Messenger-thread integration.
+mention_support_types = (
+    "LX/2gl;", "LX/2go;", "LX/2wy;", "LX/3sN;", "LX/3P2;",
+    "LX/0pb;", "LX/0u8;", "LX/0wN;", "LX/0WO;", "LX/0uy;",
+)
+mention_support_xrefs = []
+for root in ROOTS:
+    if not root.exists():
+        continue
+    for path in root.rglob("*.smali"):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        i = 0
+        while i < len(lines):
+            if not lines[i].lstrip().startswith(".method"):
+                i += 1
+                continue
+            start = i
+            while i < len(lines) and not lines[i].strip().startswith(".end method"):
+                i += 1
+            if i >= len(lines):
+                break
+            body = lines[start:i + 1]
+            joined = "\n".join(body)
+            hits = [typ for typ in mention_support_types if typ in joined]
+            if hits:
+                interesting = [
+                    f"{start + offset + 1}: {line.strip()}"
+                    for offset, line in enumerate(body)
+                    if any(typ in line for typ in hits)
+                    or "LiteEditTextView" in line
+                    or line.lstrip().startswith(".method")
+                ]
+                mention_support_xrefs.append(
+                    (str(path), start + 1, hits, interesting)
+                )
+            i += 1
+
+with (OUT / "mention-support-class-xrefs.txt").open("w", encoding="utf-8") as report:
+    for rel, line_no, hits, interesting in mention_support_xrefs:
+        report.write(f"\n===== {rel}:{line_no} [{','.join(hits)}] =====\n")
+        report.write("\n".join(interesting) + "\n")
+
+# Summarize exact registered action names and their numeric IDs from the
+# registry initializer. This deliberately does not infer implementation classes.
+registry_actions = []
+registry_path = Path("decoded/smali_classes2/X/1pi.smali")
+if registry_path.exists():
+    try:
+        registry_lines = registry_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        for index, line in enumerate(registry_lines):
+            if "const-string" not in line or not re.search(
+                r"(?i)(bump|unbump|nudge|mention|theme)", line
+            ):
+                continue
+            action_match = re.search(r'"([^"]+)"', line)
+            if not action_match:
+                continue
+            action_name = action_match.group(1)
+            preceding = registry_lines[max(0, index - 8):index]
+            action_id = None
+            for prior in reversed(preceding):
+                ident = re.search(r"const/(?:16|wide)?\\s+\\w+,\\s+(0x[0-9a-f]+)", prior, re.I)
+                if ident:
+                    action_id = ident.group(1)
+                    break
+            registry_actions.append((action_id or "unknown", action_name, index + 1))
+    except OSError:
+        pass
+
+with (OUT / "feature-action-registry-summary.txt").open("w", encoding="utf-8") as report:
+    for action_id, action_name, line_no in registry_actions:
+        report.write(f"{action_id}\t{action_name}\tdecoded/smali_classes2/X/1pi.smali:{line_no}\n")
+
 # Persisted GraphQL operation names are useful clues even when operation bodies are absent.
 operation_names = set()
 for root in ROOTS:
