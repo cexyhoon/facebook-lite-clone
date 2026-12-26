@@ -137,15 +137,19 @@ public final class RuntimeDiagnosticsProvider extends ContentProvider {
         }
         @Override public void onActivityResumed(final Activity a) {
             write("ACTIVITY_RESUMED " + a.getClass().getName());
-            MAIN.postDelayed(new Runnable() {
-                @Override public void run() { scan(a, "resume+350ms"); }
-            }, 350L);
-            MAIN.postDelayed(new Runnable() {
-                @Override public void run() { scan(a, "resume+1400ms"); }
-            }, 1400L);
-            MAIN.postDelayed(new Runnable() {
-                @Override public void run() { scan(a, "resume+3200ms"); }
-            }, 3200L);
+            // Re-scan while the user navigates from inbox into a thread and focuses
+            // the composer. Bloks can update the view tree without resuming Activity.
+            final long[] delays = {350L, 1400L, 3200L, 6000L, 10000L,
+                    16000L, 24000L, 36000L, 50000L};
+            for (final long delay : delays) {
+                MAIN.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (!a.isFinishing() && !a.isDestroyed()) {
+                            scan(a, "resume+" + delay + "ms");
+                        }
+                    }
+                }, delay);
+            }
         }
         @Override public void onActivityPaused(Activity a) {
             write("ACTIVITY_PAUSED " + a.getClass().getName());
