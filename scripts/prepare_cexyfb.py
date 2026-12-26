@@ -28,6 +28,22 @@ if debuggable:
     application.set(ANDROID + "debuggable", "true")
 else:
     application.attrib.pop(ANDROID + "debuggable", None)
+
+# The diagnostics provider is injected only into explicitly requested debug APKs.
+# It writes app-private structural traces; it never reads message/input text.
+diagnostics_provider = "com.cexyhoon.cexyfb.diag.RuntimeDiagnosticsProvider"
+for node in list(application.findall("provider")):
+    if node.get(ANDROID + "name") == diagnostics_provider:
+        application.remove(node)
+if debuggable:
+    ET.SubElement(application, "provider", {
+        ANDROID + "name": diagnostics_provider,
+        ANDROID + "authorities": NEW + ".runtime-diagnostics",
+        ANDROID + "exported": "false",
+        ANDROID + "enabled": "true",
+        ANDROID + "initOrder": "100",
+    })
+    print("Enabled embedded runtime diagnostics provider (debug APK only).")
 manifest.attrib.pop(ANDROID + "sharedUserId", None)
 manifest.attrib.pop(ANDROID + "sharedUserLabel", None)
 
